@@ -36,7 +36,9 @@ export function Pattern({
 	onType: (text?: string) => void;
 	disabled: boolean;
 }) {
-	const problem = typed !== undefined && 'error' in parsePattern(typed) ? (parsePattern(typed) as { error: string }).error : undefined;
+	const parsed = typed === undefined ? undefined : parsePattern(typed);
+	/** '' if there's nothing to look for yet: that needs no words */
+	const problem = parsed && 'error' in parsed ? parsed.error : undefined;
 	const type = (text: string) => {
 		onType(text);
 		const parsed = parsePattern(text);
@@ -63,9 +65,9 @@ export function Pattern({
 						autoCapitalize="off"
 						placeholder="dead*beef"
 						value={typed ?? patternText(want)}
-						aria-invalid={!!problem}
+						aria-invalid={problem !== undefined}
 						onChange={(e) => type(e.target.value)}
-						onBlur={() => !problem && onType(undefined)}
+						onBlur={() => problem === undefined && onType(undefined)}
 					/>
 					{problem ? <Problem>{problem}</Problem> : (
 						<p className="text-xs leading-5 text-muted-foreground">

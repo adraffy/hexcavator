@@ -403,7 +403,7 @@ export function withCase<T extends Want>(w: T, matchCase: boolean): T {
 }
 const isMixed = (digits: string) => /[a-f]/.test(digits) && /[A-F]/.test(digits);
 
-/** the patterns that are typed: one, or a few with commas between them, for any of those */
+/** the patterns that are typed: one, or a few with commas between them, for any of those. The error is '' as long as there's nothing to look for yet */
 export function parsePattern(text: string): { want: Want } | { error: string } {
 	const texts = text.split(',').filter((x) => x.trim());
 	if (texts.length < 2) return parseOne(texts[0] ?? '');
@@ -411,7 +411,7 @@ export function parsePattern(text: string): { want: Want } | { error: string } {
 	const wants: Typed[] = [];
 	for (const x of texts) {
 		const parsed = parseOne(x);
-		if ('error' in parsed) return { error: `${x.trim()}: ${parsed.error}` };
+		if ('error' in parsed) return { error: parsed.error && `${x.trim()}: ${parsed.error}` };
 		wants.push(parsed.want);
 	}
 	return { want: { kind: 'any', wants } };
@@ -437,7 +437,7 @@ function parseOne(text: string): { want: Typed } | { error: string } {
 	if (odd && '{}'.includes(odd[0])) return { error: 'To repeat something, put how many after it: #{40}' };
 	if (odd) return { error: `${odd[0]} isn't a digit, a letter, #, @ or ?` };
 	if (digits.length > 40) return { error: `An address has 40 digits: this is ${digits.length}` };
-	if (!digits.replaceAll('?', '')) return { error: 'Type the digits to look for' };
+	if (!digits.replaceAll('?', '')) return { error: '' };
 	const sized = (want: Typed & { n: number }) => (want.n > lengths(want)[1] ? { error: `That's too long to ever find: ${lengths(want)[1]} at most` } : { want });
 	if (!anywhere && !end && /^0+$/.test(start)) return sized({ kind: 'zeros', n: start.length });
 	if (!anywhere && /^[g-z]+$/.test(digits)) {
