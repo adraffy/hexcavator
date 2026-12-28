@@ -69,13 +69,12 @@ export function Pattern({
 						onChange={(e) => type(e.target.value)}
 						onBlur={() => problem === undefined && onType(undefined)}
 					/>
-					{problem ? <Problem>{problem}</Problem> : (
-						<p className="text-xs leading-5 text-muted-foreground">
-							Hex digits, <Chip>#</Chip> for 0-9, <Chip>@</Chip> for a-f, <Chip>?</Chip> for any, and <Chip>g-z</Chip> for any digit too, but the same letter is the same digit each time.{' '}
-							<Chip>*</Chip> is the rest: <Chip>dead*</Chip> at the start, <Chip>*beef</Chip> at the end, <Chip>*c0ffee*</Chip> anywhere. <Chip>{'■{n}'}</Chip> is n of <Chip>■</Chip>, like{' '}
-							<Chip>{'#{40}'}</Chip> for no letters at all. Put a <Chip>,</Chip> between several to find any.
-						</p>
-					)}
+					<p className="text-xs leading-5 text-muted-foreground">
+						Hex digits, <Chip>#</Chip> for 0-9, <Chip>@</Chip> for a-f, <Chip>?</Chip> for any, and <Chip>g-z</Chip> for any digit too, but the same letter is the same digit each time.{' '}
+						<Chip>*</Chip> is the rest: <Chip>dead*</Chip> at the start, <Chip>*beef</Chip> at the end, <Chip>*c0ffee*</Chip> anywhere. <Chip>{'■{n}'}</Chip> is n of <Chip>■</Chip>, like{' '}
+						<Chip>{'#{40}'}</Chip> for no letters at all. Put a <Chip>,</Chip> between several to find any.
+					</p>
+					{problem && <Problem>{problem}</Problem>}
 				</div>
 				{/* lines from edge to edge */}
 				<div role="radiogroup" aria-label="Pattern" className="-mx-3 grid gap-1.5 border-y px-3 py-3.5">
