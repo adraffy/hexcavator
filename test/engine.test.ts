@@ -311,6 +311,7 @@ test('typed patterns', () => {
 	is(' , 0000*', { kind: 'zeros', n: 4 });
 	is('0{24}', { kind: 'zeros', n: 24 });
 	expect(parsePattern('dead*, be!f')).toEqual({ error: "be!f: ! isn't a digit, a letter, #, @ or ?" });
+	for (const text of ['k', '*x', 'xy*', 'x?y*z', '*x*']) expect([text, parsePattern(text)]).toEqual([text, { error: 'That matches every address: repeat a letter, like zz' }]);
 	for (const text of ['', ' ', '0x', '*', '????', ',', 'dead*, *']) expect([text, parsePattern(text)]).toEqual([text, { error: '' }]);
 	expect(parsePattern(Array(MOST).fill('dead*').join())).toHaveProperty('want');
 	for (const text of [',', ' , ,', 'dead*, x', 'dead*, 1*2*3', Array(MOST + 1).fill('dead*').join(), '', '0x', '*', '????', 'x', '*x', 'xy', 'xy*', 'x?y*z', '1*2*3', 'dead!', '0'.repeat(41), '0'.repeat(25), 'x'.repeat(21), 'x{15}*x{15}', '#{41}', '#{', '{4}', '#{4', '#{100}', '?{4}', '#*#*#', '**', '*x*', '*?*', '*a*b', 'a*b*', '*a*b*', `*${'a'.repeat(41)}*`]) expect([text, 'error' in parsePattern(text)]).toEqual([text, true]);

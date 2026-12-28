@@ -417,6 +417,9 @@ export function parsePattern(text: string): { want: Want } | { error: string } {
 	return { want: { kind: 'any', wants } };
 }
 
+/** (a letter past f that's there once is any digit) */
+const EVERY = 'That matches every address: repeat a letter, like zz';
+
 /**
  * a pattern that's typed: `*` is the rest (so is `…` or `...`, as in a shortened address), `?` any digit, `#` 0-9,
  * `@` a-f, hex is itself, and a letter past f any digit but always the same; `{8}` after one of them is 8 of it. With a
@@ -441,7 +444,7 @@ function parseOne(text: string): { want: Typed } | { error: string } {
 	const sized = (want: Typed & { n: number }) => (want.n > lengths(want)[1] ? { error: `That's too long to ever find: ${lengths(want)[1]} at most` } : { want });
 	if (!anywhere && !end && /^0+$/.test(start)) return sized({ kind: 'zeros', n: start.length });
 	if (!anywhere && /^[g-z]+$/.test(digits)) {
-		if (digits.length === 1) return { error: 'A letter once is just any digit' };
+		if (digits.length === 1) return { error: EVERY };
 		if (new Set(digits).size === 1 && !(start.length === 1 && end) && (!start || !end || start === end)) return sized({ kind: 'run', at: !end ? 'start' : !start ? 'end' : 'both', n: (start || end).length });
 		if (new Set(start).size === start.length) {
 			if (start === end) return sized({ kind: 'ends', mirror: false, n: start.length });
@@ -449,7 +452,7 @@ function parseOne(text: string): { want: Typed } | { error: string } {
 		}
 	}
 	const want: Typed = { kind: 'exact', start, end, matchCase: isMixed(digits), ...(anywhere && { anywhere }) };
-	return oddsOf(want) === 1 ? { error: 'A letter once is just any digit' } : { want };
+	return oddsOf(want) === 1 ? { error: EVERY } : { want };
 }
 
 const swap32 = (x: number) => (((x & 0xff) << 24) | ((x & 0xff00) << 8) | ((x >>> 8) & 0xff00) | (x >>> 24)) >>> 0;
