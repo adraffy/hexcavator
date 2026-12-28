@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CpuIcon, ZapIcon } from 'lucide-react';
 import { Contract } from '@/components/Contract';
 import { Dig } from '@/components/Dig';
+import { EthereumIcon } from '@/components/EthereumIcon';
 import { GentleToggle } from '@/components/GentleToggle';
 import { GitHubIcon } from '@/components/GitHubIcon';
 import { Pattern } from '@/components/Pattern';
@@ -127,8 +128,8 @@ export function App() {
 						raffy.eth
 					</a>
 				</span>
-				<a href="https://eips.ethereum.org/EIPS/eip-1014" target="_blank" rel="noreferrer" className={LINK}>
-					EIP-1014
+				<a href="https://eips.ethereum.org/EIPS/eip-1014" target="_blank" rel="noreferrer" className={cn('flex items-center gap-1', LINK)}>
+					<EthereumIcon /> EIP-1014
 				</a>
 				<a href="https://github.com/adraffy/keccak256" target="_blank" rel="noreferrer" className={cn('flex items-center gap-1.5', LINK)}>
 					<GitHubIcon /> adraffy/keccak256
