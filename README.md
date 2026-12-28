@@ -6,9 +6,7 @@ A [CREATE2](https://eips.ethereum.org/EIPS/eip-1014) address depends on the depl
 
 ## Patterns
 
-Type one, or pick one:
-
-| | |
+| Pattern | Finds |
 |---|---|
 | `00000000*` | zeros at the start |
 | `xxxxxxxx*` | any digit, repeated (at the start, the end or both) |
@@ -35,9 +33,9 @@ CREATE3 is done with [CreateX](https://github.com/pcaversaccio/createx) (`0xba5E
 
 For CREATE2, any contract that uses the salt as it is. For these it also gives you the Solidity (for a forge script) and the `cast` command:
 
-- `0x4e59b44847b379578588920cA78FbF26c0B4956C`: the deterministic deployment proxy (Foundry's default)
-- `0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7`: Safe's singleton factory
-- `0x0000000000FFe8B47B3e2130213B802212439497`: ImmutableCreate2Factory. Its salts start with the sender's address, or 20 zero bytes for anyone
+- `0x4e59b44847b379578588920cA78FbF26c0B4956C` — the deterministic deployment proxy (Foundry's default)
+- `0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7` — Safe's singleton factory
+- `0x0000000000FFe8B47B3e2130213B802212439497` — ImmutableCreate2Factory. Its salts start with the sender's address, or 20 zero bytes for anyone
 
 Not CreateX, which hashes the salt first: that's only for CREATE3.
 
