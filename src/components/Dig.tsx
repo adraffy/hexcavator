@@ -12,7 +12,7 @@ import type { Engine } from '@/lib/engine';
 import { formatChance, formatCount, formatSpeed, formatTime } from '@/lib/format';
 import { type Chance, chanceOf, describe, expected, matched, oddsOf, short, sketch, type Want } from '@/lib/patterns';
 import { MAX_LIMIT, type Search } from '@/lib/search';
-import { type Found, type Settings, stopOf } from '@/lib/useSaved';
+import { type Found, type Settings, stopOf, TIMES } from '@/lib/useSaved';
 import { cn } from '@/lib/utils';
 
 function Stat({ label, value, bad }: { label: string; value: string; bad?: boolean }) {
@@ -33,7 +33,7 @@ const BIG = 'order-1 h-12 w-full gap-2.5 rounded-xl text-lg font-semibold md:ord
 /** a field that's part of a box */
 const PART = 'border-l border-input bg-transparent font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50';
 
-/** the most minutes or hours */
+/** the most minutes, hours or days */
 const MAX_TIME = 999;
 
 /** 9 zeros, 95% */
@@ -100,7 +100,18 @@ export function Dig({
 	const salts = left && rate ? left * rate : 0;
 	const chance = salts ? chanceOf(now, salts) : 1;
 	const [good, lucky] = salts && 'n' in now ? expected(now, salts) : [];
-	const amount = s.by === 'salts' ? s.limit : s.time;
+	const timed = s.by !== 'salts';
+	const amount = timed ? s.time : s.limit;
+	/** (as wide as the longer one, so that nothing moves) */
+	const until = (
+		<span className="grid text-center">
+			{['Stop after', 'Run for'].map((text, i) => (
+				<span key={text} className={cn('col-start-1 row-start-1', timed !== (i === 1) && 'invisible')}>
+					{text}
+				</span>
+			))}
+		</span>
+	);
 	const looks = useSketch(want);
 	// (of what's found only the digits that match: all of it is with the salts)
 	const has = best && matched(best.want, best.address);
@@ -138,32 +149,35 @@ export function Dig({
 									value={s.after}
 									options={[
 										['longer', <InfinityIcon key="icon" aria-label="Look for longer" />, 'Look for longer: every match raises the bar, until you pause'],
-										['stop', 'Stop after', 'Stop after this many matches, each of at least this length, or after a time: then every match raises the bar until it is up'],
+										['stop', until, timed ? 'Dig for this long: every match raises the bar until the time is up' : 'Stop after this many matches, each of at least this length'],
 									]}
 									onChange={(after) => set({ after })}
 									disabled={running}
 								/>
 							) : (
-								<span className={cn('self-center px-3 font-medium', running && 'opacity-50')}>Stop after</span>
+								<span className={cn('self-center px-3 font-medium', running && 'opacity-50')} title={timed ? 'Dig until the first match, for this long at most' : undefined}>
+									{until}
+								</span>
 							)}
 							{(!longer || s.after === 'stop') && (
 								<>
 									<input
 										type="number"
 										min={1}
-										max={s.by === 'salts' ? MAX_LIMIT : MAX_TIME}
+										max={timed ? MAX_TIME : MAX_LIMIT}
 										className={cn(PART, 'w-14 text-center text-lg tabular-nums')}
-										aria-label="Stop after how many"
+										aria-label={timed ? 'Run for how long' : 'Stop after how many'}
 										value={amount || ''}
 										disabled={running}
 										onChange={(e) => {
 											const n = Math.max(0, Math.floor(Number(e.target.value)) || 0);
-											set(s.by === 'salts' ? { limit: Math.min(MAX_LIMIT, n) } : { time: Math.min(MAX_TIME, n) });
+											set(timed ? { time: Math.min(MAX_TIME, n) } : { limit: Math.min(MAX_LIMIT, n) });
 										}}
-										onBlur={() => !amount && set(s.by === 'salts' ? { limit: 1 } : { time: 1 })}
+										onBlur={() => !amount && set(timed ? { time: 1 } : { limit: 1 })}
 									/>
-									<select className={cn(PART, 'rounded-r-[7px] px-1.5 sm:px-2')} aria-label="Salts, minutes or hours" value={s.by} disabled={running} onChange={(e) => set({ by: e.target.value as Settings['by'] })}>
-										{(['salts', 'minutes', 'hours'] as const).map((by) => (
+									{/* (as wide for 1 minute as for 10 minutes) */}
+									<select className={cn(PART, 'min-w-22 rounded-r-[7px] px-1.5 sm:px-2')} aria-label="Salts, or a unit of time" value={s.by} disabled={running} onChange={(e) => set({ by: e.target.value as Settings['by'] })}>
+										{(['salts', ...Object.keys(TIMES)] as Settings['by'][]).map((by) => (
 											<option key={by} value={by} className="bg-background">
 												{(by === 'salts' ? s.limit : s.time) === 1 ? by.slice(0, -1) : by}
 											</option>

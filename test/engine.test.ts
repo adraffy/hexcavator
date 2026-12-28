@@ -436,6 +436,7 @@ test('what to expect of a time', () => {
 	expect(of({ after: 'stop', by: 'salts' })).toEqual({ limit: 7 });
 	expect(of({ after: 'stop', by: 'minutes' })).toEqual({ seconds: 120 });
 	expect(of({ after: 'stop', by: 'hours', time: 0 })).toEqual({ seconds: 3600 });
+	expect(of({ after: 'stop', by: 'days' })).toEqual({ seconds: 172800 });
 	expect(of({ after: 'longer', by: 'salts', limit: 0, kind: 'exact' })).toEqual({ limit: 1 });
 	expect(of({ after: 'longer', by: 'hours', kind: 'exact' })).toEqual({ limit: 1, seconds: 7200 });
 });

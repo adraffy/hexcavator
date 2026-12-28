@@ -22,6 +22,9 @@ export type Found = Hit & {
 export type Kind = Exclude<Want['kind'], 'any'>;
 export const rowOf = (w: Want): Kind => (w.kind === 'any' ? 'exact' : w.kind);
 
+/** what a search can be given time in, in seconds */
+export const TIMES = { minutes: 60, hours: 3600, days: 86400 };
+
 export type Settings = {
 	call: Target['call'];
 	/** for CREATE3: only `sender` can use the salts, else anyone */
@@ -38,9 +41,9 @@ export type Settings = {
 	prefix: string;
 	kind: Kind;
 	wants: { [K in Exclude<Kind, 'exact'>]: Extract<Want, { kind: K }> } & { exact: Extract<Want, { kind: 'exact' | 'any' }> };
-	/** at a match: look for a longer one, or stop after `limit` salts, or `time` minutes or hours (and look for longer ones until then) */
+	/** at a match: look for a longer one, or stop after `limit` salts, or `time` minutes, hours or days (and look for longer ones until then) */
 	after: 'longer' | 'stop';
-	by: 'salts' | 'minutes' | 'hours';
+	by: 'salts' | keyof typeof TIMES;
 	limit: number;
 	time: number;
 	gentle: boolean;
@@ -56,7 +59,7 @@ export function stopOf(s: Settings): { limit?: number; seconds?: number } {
 	const longer = 'n' in s.wants[s.kind];
 	if (longer && s.after === 'longer') return {};
 	if (s.by === 'salts') return { limit: s.limit || 1 };
-	return { limit: longer ? undefined : 1, seconds: (s.time || 1) * (s.by === 'hours' ? 3600 : 60) };
+	return { limit: longer ? undefined : 1, seconds: (s.time || 1) * TIMES[s.by] };
 }
 
 /** with the length to start with */
