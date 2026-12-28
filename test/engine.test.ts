@@ -441,6 +441,14 @@ test('what to expect of a time', () => {
 	expect(of({ after: 'longer', by: 'hours', kind: 'exact' })).toEqual({ limit: 1, seconds: 7200 });
 });
 
+test("a repeated digit isn't an x, but can be typed as one", () => {
+	for (const [text, same] of [['xxxxxxxx*', 'zzzzzzzz*'], ['*xxxxxxxx', '*zzzzzzzz'], ['xxxx*xxxx', 'zzzz*zzzz'], ['zzzzzzzz*', 'zzzzzzzz*']]) {
+		const parsed = parsePattern(text);
+		expect('want' in parsed && patternText(parsed.want)).toBe(same);
+		expect(parsePattern(same)).toEqual(parsed);
+	}
+});
+
 test('links: what one has is what was searched for, and nothing else changes', () => {
 	const [a, b] = [`0x${checksum(toHex(random(20)))}`, `0x${checksum(toHex(random(20)))}`];
 	const settings = (more: Partial<Settings> = {}, want: Want = { kind: 'zeros', n: 6 }): Settings => {

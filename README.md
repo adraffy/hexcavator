@@ -13,7 +13,7 @@ It tries salts until the address has the pattern you want. Nothing leaves the br
 | Pattern | Matches |
 |---|---|
 | `00000000*` | zeros at the start |
-| `xxxxxxxx*` | any digit, repeated (at the start, the end or both) |
+| `zzzzzzzz*` | any digit, repeated (at the start, the end or both) |
 | `wxyz*wxyz`, `wxyz*zyxw` | the same digits at both ends, or mirrored |
 | `dead*beef` | these digits; also with upper and lower case |
 | `*c0ffee*` | these digits, anywhere: 35 times as likely as at the start for 6 of them |

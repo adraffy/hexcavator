@@ -268,7 +268,8 @@ export function sketch(w: Want): string {
 		case 'zeros':
 			return '0'.repeat(w.n).padEnd(40, '·');
 		case 'run': {
-			const run = 'x'.repeat(w.n);
+			// (not x, which looks like the one of 0x)
+			const run = 'z'.repeat(w.n);
 			return w.at === 'start' ? run.padEnd(40, '·') : w.at === 'end' ? run.padStart(40, '·') : run.padEnd(40 - w.n, '·') + run;
 		}
 		case 'ends': {
