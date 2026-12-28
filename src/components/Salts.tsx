@@ -3,6 +3,7 @@
 import { ChevronRightIcon, DownloadIcon, GemIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { Choice } from '@/components/Choice';
+import { Code } from '@/components/Code';
 import { CopyButton } from '@/components/CopyButton';
 import { Digits } from '@/components/Digits';
 import { Panel } from '@/components/Row';
@@ -59,7 +60,7 @@ function Details({ x }: { x: Found }) {
 							</CopyButton>
 						</span>
 					</div>
-					<pre className="min-w-0 rounded-md border bg-background p-2.5 text-xs leading-5 break-all whitespace-pre-wrap">{code}</pre>
+					<Code code={code} />
 				</div>
 			) : (
 				<p className="text-sm text-muted-foreground">To deploy with it, give the salt to your contract.</p>

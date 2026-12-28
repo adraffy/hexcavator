@@ -15,7 +15,7 @@ Guidance for coding agents working on this repo.
 | `src/lib/search.ts`, `sleep.ts` | a search: salts, batches, checking every match, and when to stop; waiting that works in a background tab |
 | `src/lib/contract.ts` | factories, reading what's entered (init code, addresses) |
 | `src/lib/wallets.ts` | the browser's wallets (EIP-6963), only for `UseMyAddress` |
-| `src/lib/snippets.ts` | the code to deploy with what was found |
+| `src/lib/snippets.ts`, `highlight.ts` | the code to deploy with what was found, and its colors |
 | `src/lib/exported.ts` | what was found, as a JSON file |
 | `src/lib/link.ts` | the pattern and what's deployed, in the address after the `#` |
 | `src/lib/useSearch.ts`, `useSaved.ts` | the search, the settings and the salts found, for React |

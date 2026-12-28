@@ -4,11 +4,14 @@ import { expect, test } from 'bun:test';
 import { keccak256 } from '@adraffy/keccak256';
 import { addressOf, checksum, create2, CREATEX, createMessage, messageOf, proxyMessage, type Target, toBytes, toHex } from '../src/lib/create2';
 import { type KeccakExports, miner } from '../src/lib/cpu';
+import { CREATE3, FACTORIES } from '../src/lib/contract';
 import { exported } from '../src/lib/exported';
+import { tokensOf } from '../src/lib/highlight';
 import { linkOf, readLink } from '../src/lib/link';
 import { paramsOf } from '../src/lib/gpu';
 import { caseOf, found, isMatch, lengths, matched, MOST, oddsOf, parsePattern, patternText, planOf, scoreOf, sketch, suggested, testOf, type Typed, type Want, withCase } from '../src/lib/patterns';
 import { Search } from '../src/lib/search';
+import { snippets } from '../src/lib/snippets';
 import { rowOf, type Settings } from '../src/lib/useSaved';
 import { HELPERS, interleave, keccakSource, NONCE, type Plan, roundConstants, testParams, wordSource } from '../src/lib/shader';
 import { keccak256 as reference } from './reference';
@@ -448,6 +451,24 @@ test('exported salts are enough to get their addresses again', () => {
 	}
 	expect([file[1].factory, file[1].deployer, file[0].factory]).toEqual([`0x${checksum(CREATEX)}`, undefined as never, undefined as never]);
 	expect(list[0]).toMatchObject({ seconds: 1.235, tried: 5, found: '1970-01-01T00:00:00.000Z' });
+});
+
+test('colored code is still the same code', () => {
+	const [address, salt] = [toHex(random(20)), toHex(random(32))];
+	const all = [...FACTORIES, CREATE3].flatMap((f) => snippets({ address, salt, want: { kind: 'zeros', n: 1 }, deployer: f.address.slice(2).toLowerCase(), hash: '', create3: f === CREATE3 ? {} : undefined, time: 0 }));
+	expect(all).toHaveLength(8);
+	for (const { name, code } of all) {
+		const tokens = tokensOf(code);
+		expect(tokens.map((x) => x.text).join('')).toBe(code);
+		const of = (kind?: string) => tokens.filter((x) => x.kind === kind).map((x) => x.text);
+		// the salt is one number (with cast there's a deployer that has the init code right after it)
+		expect(of('number')).toContain(`0x${salt}`);
+		if (name === 'cast') expect([of('keyword'), of('variable').slice(1)]).toEqual([['cast', '--rpc-url', '--account'], ['$RPC_URL', '$ACCOUNT']]);
+		else expect([of('type').includes('MyContract'), of('function').includes('require'), of('variable')]).toEqual([true, true, []]);
+		// what's left are names and signs
+		expect(of().join(' ')).not.toMatch(/"|0x|\$|\/\*/);
+	}
+	expect(tokensOf('')).toEqual([]);
 });
 
 test('what a match took: without the pauses', async () => {
