@@ -6,7 +6,7 @@ It tries salts until the address has the pattern you want. Nothing leaves the br
 
 ## Patterns
 
-| Pattern | Finds |
+| Pattern | Matches |
 |---|---|
 | `00000000*` | zeros at the start |
 | `xxxxxxxx*` | any digit, repeated (at the start, the end or both) |
