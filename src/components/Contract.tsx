@@ -59,7 +59,7 @@ export function Contract({
 				<p className="text-sm text-muted-foreground">
 					{s.call === 'create3' ? (
 						<>
-							The address depends {s.locked ? <>on the <Part>deployer</Part> and</> : 'only on'} the {SALT}. The contract can still change. Digging takes 3x longer. Uses{' '}
+							The address depends {s.locked ? <>on the <Part>deployer</Part> and</> : 'only on'} the {SALT}. The contract can still change. Digging takes <strong className="font-semibold text-orange-700 dark:text-orange-400">3x</strong> longer. Uses{' '}
 							<a href="https://createx.rocks/" target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-3 hover:decoration-2">
 								{CREATE3.name}
 							</a>
