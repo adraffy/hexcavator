@@ -9,6 +9,7 @@ Guidance for coding agents working on this repo.
 | path | what |
 |---|---|
 | `src/lib/patterns.ts` | what can be searched for (`Want`): its odds, score, text, and test for the GPU (`planOf`) and the CPU (`testOf`) |
+| `src/lib/hooks.ts` | the flags of a Uniswap v4 hook, and which of them need another |
 | `src/lib/create2.ts` | what's hashed for a salt (`Target`, `messageOf`, `addressOf`), for CREATE2 and CREATE3 |
 | `src/lib/shader.ts` | writes the WGSL: keccak-f as straight-line code, for the address words that a plan reads |
 | `src/lib/engine.ts`, `gpu.ts`, `cpu.ts`, `cpu.worker.ts` | what runs batches of salts: the GPU, else a worker per core |
@@ -21,7 +22,7 @@ Guidance for coding agents working on this repo.
 | `src/lib/useSearch.ts`, `useSaved.ts` | the search, the settings and the salts found, for React |
 | `src/lib/title.ts`, `useAwake.ts` | how it's going in the tab's title, and no sleep while it digs |
 | `src/lib/miner.ts` | draws the miner, frame by frame, on a small canvas |
-| `src/components/` | `Dig` (the search), `Pattern`, `Contract`, `Salts` (what was found, and the code to use it), `Miner` (the pixels beside the title, who digs while a search does, and one block on load and at a click) |
+| `src/components/` | `Dig` (the search), `Pattern`, `Hook` (its box in `Pattern`), `Contract`, `Salts` (what was found, and the code to use it), `Miner` (the pixels beside the title, who digs while a search does, and one block on load and at a click) |
 | `test/engine.test.ts` | the shader, run as JavaScript, and the CPU's miner, against `reference.ts` and brute force |
 | `test/speed.html` | the engines without the page, in `bun run dev` |
 | `test/miner-gif.ts` | makes `docs/miner.gif` for the README, with `miner.ts`: `bun test/miner-gif.ts` after changing how he looks |
@@ -33,6 +34,7 @@ Guidance for coding agents working on this repo.
 - **A pattern is in four places** in `patterns.ts`: `scoreOf` (the truth), `planOf`, `testOf` and `oddsOf`. The tests hold them together: add new ones to the brute force list there.
 - **A word anywhere** (`*c0ffee*`) is `exact` with `anywhere`: `anywherePlan` tests every place at once, from words with all digits in order (`WORDS` in `shader.ts`). Its odds are an estimate, as places overlap.
 - **Several at once** (`dead*, beef*`) are `any`, of anything that can be typed: their plans' tests or'ed together, with `q` written into the code. In the settings they're what Custom has (`rowOf`).
+- **A Uniswap v4 hook** is `hook` on any `Want`: its flags, the last 14 bits. Every function in `patterns.ts` has that apart, on top, so that without it nothing is different, not even the shader: keep it that way. A pattern that needs other digits there has no odds (`clashOf`), and can't be dug.
 - **A plan's test is WGSL that is also JavaScript** once `u` suffixes and `let` are gone, for the tests. `strict` says that it's all of the pattern: then a match that fails on the CPU is an error, not something to skip.
 - **The first message's length says what's searched** (`layoutOf`): 85 bytes for CREATE2, 64 or 32 for CREATE3 (locked or not), whose other two hashes are chained in the shader and in `cpu.ts`. The tests run all three.
 - **No plain CREATE**: it was tried and taken out. Its nonces cost a transaction each, so there's nothing to dig.

@@ -3,6 +3,7 @@
 import { RegexIcon } from 'lucide-react';
 import { Choice, Option, Slider } from '@/components/Choice';
 import { Problem } from '@/components/Field';
+import { Hook } from '@/components/Hook';
 import { Panel } from '@/components/Row';
 import { Input } from '@/components/ui/input';
 import { caseOf, lengths, parsePattern, patternText, suggested, type Want, withCase } from '@/lib/patterns';
@@ -43,6 +44,7 @@ export function Pattern({
 	};
 	const want = s.wants[s.kind];
 	const cased = caseOf(want);
+	const usual = (w: Want) => suggested({ ...w, hook: s.hook ? s.flags : undefined });
 	const change = (next: Want) => {
 		if ('n' in next) next.n = Math.min(Math.max(next.n, lengths(next)[0]), lengths(next)[1]);
 		onType(undefined);
@@ -73,8 +75,8 @@ export function Pattern({
 						</p>
 					)}
 				</div>
-				{/* lines from edge to edge; the one below only if there's something to set */}
-				<div role="radiogroup" aria-label="Pattern" className="-mx-3 grid gap-1.5 border-t px-3 pt-3.5 not-last:border-b not-last:pb-3.5">
+				{/* lines from edge to edge */}
+				<div role="radiogroup" aria-label="Pattern" className="-mx-3 grid gap-1.5 border-y px-3 py-3.5">
 					{KINDS.map(([kind, name, about]) => (
 						<button
 							key={kind}
@@ -110,7 +112,7 @@ export function Pattern({
 							onChange={(at) => {
 								const next = { ...want, at };
 								// (from one's usual length to the other's: both ends are twice the digits)
-								change(want.n === suggested(want) ? { ...next, n: suggested(next) } : next);
+								change(want.n === usual(want) ? { ...next, n: usual(next) } : next);
 							}}
 							disabled={disabled}
 						/>
@@ -144,13 +146,16 @@ export function Pattern({
 						Match upper and lower case
 					</label>
 				)}
-				{'n' in want && <Slider label="At least" value={want.n} min={lengths(want)[0]} max={lengths(want)[1]} reset={suggested(want)} onChange={(n) => change({ ...want, n })} />}
+				{'n' in want && <Slider label="At least" value={want.n} min={lengths(want)[0]} max={lengths(want)[1]} reset={usual(want)} onChange={(n) => change({ ...want, n })} />}
 				{/* (the only one that can't be typed, so that nothing above explains it) */}
 				{want.kind === 'bytes' && (
 					<p className="text-xs leading-5 text-muted-foreground">
 						Finds addresses with many <Chip>00</Chip> bytes, in any position. They save gas when the address is used in a contract call: a zero byte costs <Strong>4 gas</Strong>, any other byte costs <Strong>16 gas</Strong>.
 					</p>
 				)}
+				<div className={cn('-mx-3 px-3', (cased || 'n' in want) && 'border-t pt-3.5')}>
+					<Hook settings={s} set={set} />
+				</div>
 			</fieldset>
 		</Panel>
 	);

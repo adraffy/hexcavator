@@ -41,6 +41,9 @@ export type Settings = {
 	prefix: string;
 	kind: Kind;
 	wants: { [K in Exclude<Kind, 'exact'>]: Extract<Want, { kind: K }> } & { exact: Extract<Want, { kind: 'exact' | 'any' }> };
+	/** whether it's also a Uniswap v4 hook, and its flags (see hooks.ts) */
+	hook: boolean;
+	flags: number;
 	/** at a match: look for a longer one, or stop after `limit` salts, or `time` minutes, hours or days (and look for longer ones until then) */
 	after: 'longer' | 'stop';
 	by: 'salts' | keyof typeof TIMES;
@@ -50,6 +53,9 @@ export type Settings = {
 	/** salts per second, the last time (see speedKey) */
 	speeds: Record<string, number>;
 };
+
+/** what's searched for */
+export const wantOf = (s: Settings): Want => (s.hook ? { ...s.wants[s.kind], hook: s.flags } : s.wants[s.kind]);
 
 /** what the speed depends on, besides the computer */
 export const speedKey = (s: Settings) => `${s.call}${s.gentle ? ' gentle' : ''}`;
@@ -83,6 +89,9 @@ const DEFAULTS: Settings = {
 		exact: { kind: 'exact', start: 'dead', end: 'beef', matchCase: false },
 		bytes: sized({ kind: 'bytes', n: 0 }),
 	},
+	hook: false,
+	// (before and after a swap)
+	flags: 0xc0,
 	after: 'longer',
 	by: 'salts',
 	limit: 1,

@@ -2,9 +2,10 @@
 // longer than the 8 digits of a word, upper and lower case) those are rare, and `scoreOf` sorts them out on the CPU.
 
 import { checksum } from './create2';
+import { FLAGS, flagsText } from './hooks';
 import { interleave, type Plan } from './shader';
 
-export type Want =
+type Pattern =
 	/** zeros at the start */
 	| { kind: 'zeros'; n: number }
 	/** one digit, any, over and over */
@@ -21,6 +22,12 @@ export type Want =
 	/** one of these, whichever */
 	| { kind: 'any'; wants: Typed[] };
 
+/**
+ * `hook`: the address is also that of a Uniswap v4 hook with these flags, which are its last 14 bits (not in `wants`, only
+ * around them). Each function has that apart, on top, so that without it nothing is different
+ */
+export type Want = Pattern & { hook?: number };
+
 /** what can be typed, one at a time */
 export type Typed = Exclude<Want, { kind: 'bytes' | 'any' }>;
 type Exact = Extract<Want, { kind: 'exact' }>;
@@ -31,7 +38,12 @@ export type Sized = Extract<Want, { n: number }>;
 export const lengths = (w: Want): [min: number, max: number] => (w.kind === 'run' ? [2, w.at === 'both' ? 14 : 20] : w.kind === 'zeros' ? [1, 24] : [1, 18]);
 
 /** a length to start with: seconds for a GPU, a minute at most */
-export const suggested = (w: Want) => (w.kind === 'zeros' ? 6 : w.kind === 'run' ? (w.at === 'both' ? 4 : 8) : w.kind === 'bytes' ? 5 : 4);
+export function suggested(w: Want): number {
+	const both = w.kind === 'run' && w.at === 'both';
+	// (the flags are as much work as 3.5 digits)
+	if (w.hook !== undefined) return w.kind === 'run' ? (both ? 2 : 5) : w.kind === 'bytes' ? 3 : 4;
+	return w.kind === 'zeros' ? 6 : w.kind === 'run' ? (both ? 4 : 8) : w.kind === 'bytes' ? 5 : 4;
+}
 
 /** how many can be looked for at once */
 export const MOST = 16;
@@ -40,13 +52,21 @@ const range = (from: number, to: number) => Array.from({ length: Math.max(0, to 
 const reverse = (s: string) => [...s].reverse().join('');
 const pairs = (s: string) => s.match(/../g) ?? [];
 
+/** the pattern alone */
+const plain = <T extends Want>(w: T): T => ({ ...w, hook: undefined });
+/** where a hook's flags are: the last 3 digits, and 2 bits of the one before */
+const HOOK_AT = 36;
+const isHook = (flags: number, address: string) => (parseInt(address.slice(HOOK_AT), 16) & FLAGS) === flags;
+/** whether a digit can be at this place of a hook's address */
+const inHook = (flags: number, i: number, digit: string) => i < HOOK_AT || !((parseInt(digit, 16) ^ (flags >> (4 * (39 - i)))) & (i === HOOK_AT ? 3 : 15));
+
 /** the 40 digits of an exact pattern */
 const template = ({ start, end }: { start: string; end: string }) => start.padEnd(40 - end.length, '?') + end;
 /** for each place that it can be at */
 const templates = (w: Exact) => (w.anywhere ? range(0, 41 - w.start.length).map((i) => template({ start: '?'.repeat(i) + w.start, end: '' })) : [template(w)]);
 
 /** the same for all that can be typed */
-const placesOf = (w: Typed) => (w.kind === 'exact' ? templates(w) : [sketch(w).replaceAll('·', '?')]);
+const placesOf = (w: Typed) => (w.kind === 'exact' ? templates(w) : [look(w).replaceAll('·', '?')]);
 
 /** pairs of places that have to have the same digit: where each letter past f is, and is next */
 function linksOf(template: string) {
@@ -81,8 +101,8 @@ function fits(template: string, address: string, matchCase: boolean) {
 	return [...fixed(want)].every((c, i) => c === '?' || c === got[i]) && sorted(want, address) && linksOf(want).every(([i, j]) => address[i] === address[j]);
 }
 
-/** the chance that random digits fit all of these */
-function chance(templates: string[], matchCase: boolean): number {
+/** the chance that random digits fit all of these (and are a hook's) */
+function chance(templates: string[], matchCase: boolean, hook?: number): number {
 	/** places with the same number have to have the same digit */
 	const same = range(0, templates[0].length);
 	for (const [i, j] of templates.flatMap(linksOf)) {
@@ -93,7 +113,7 @@ function chance(templates: string[], matchCase: boolean): number {
 	for (const id of new Set(same)) {
 		const places = same.flatMap((x, i) => (x === id ? [i] : []));
 		const given = places.flatMap((i) => templates.map((t) => t[i]).filter((c) => /[^?g-z]/.test(c)));
-		const digits = [...'0123456789abcdef'].filter((x) => given.every((c) => (c === '#' || c === '@' ? isLetter(x) === (c === '@') : c.toLowerCase() === x)));
+		const digits = [...'0123456789abcdef'].filter((x) => given.every((c) => (c === '#' || c === '@' ? isLetter(x) === (c === '@') : c.toLowerCase() === x)) && (hook === undefined || places.every((i) => inHook(hook, i, x))));
 		odds *= digits.length / 16 ** places.length;
 		if (!matchCase) continue;
 		for (const i of places) {
@@ -117,6 +137,7 @@ function covers(a: Typed, b: Typed): boolean {
 
 /** how much of it an address (40 lowercase digits) has: at least `n` is a match, or 1 if exact */
 export function scoreOf(w: Want, address: string): number {
+	if (w.hook !== undefined && !isHook(w.hook, address)) return 0;
 	switch (w.kind) {
 		case 'zeros':
 			return address.length - address.replace(/^0+/, '').length;
@@ -142,47 +163,96 @@ export const isMatch = (w: Want, address: string) => scoreOf(w, address) >= ('n'
 
 /** what a match has: as long as it is, and only those of several that it is */
 export function found(w: Want, address: string): Want {
+	if (w.hook !== undefined) return { ...found(plain(w), address), hook: w.hook };
 	if (w.kind !== 'any') return 'n' in w ? { ...w, n: scoreOf(w, address) } : w;
 	const wants = w.wants.filter((x) => isMatch(x, address)).map((x) => found(x, address) as Typed);
 	return wants.length === 1 ? wants[0] : { kind: 'any', wants };
 }
 
+/** the chance that at least `n` of so many bytes are 0 */
+function bytesOdds(n: number, among: number) {
+	let sum = 0;
+	let ways = 1;
+	for (let k = 0; k <= among; k++) {
+		if (k >= n) sum += ways * (1 / 256) ** k * (255 / 256) ** (among - k);
+		ways = (ways * (among - k)) / (k + 1);
+	}
+	return sum;
+}
+
+/** the chance that an address is a hook's with these flags and matches: 0 if they need other digits than the pattern does */
+function hookOdds(w: Want, hook: number): number {
+	const flags = 1 / (FLAGS + 1);
+	switch (w.kind) {
+		case 'bytes': {
+			// the last byte is one or not, and the one before has only 2 bits that can be anything
+			const n = w.n - Number(!(hook & 0xff));
+			const other = hook >> 8 ? 0 : 1 / 4;
+			return flags * (other * bytesOdds(n - 1, 18) + (1 - other) * bytesOdds(n, 18));
+		}
+		case 'any':
+			// (as good as independent, once it's a hook)
+			return flags * -Math.expm1(ownOf(w.wants).reduce((sum, x) => sum + Math.log1p(-Math.min(1, hookOdds(x, hook) / flags)), 0));
+		case 'exact':
+			if (w.anywhere) {
+				// where the flags are it's likelier, or can't be; before them it's as without
+				const before = Math.max(0, HOOK_AT + 1 - w.start.length);
+				const places = templates(w);
+				let none = before ? Math.log1p(-anywhereOdds(w, before)) : 0;
+				let most = 0;
+				for (const i of range(before, places.length)) {
+					const once = chance([places[i]], w.matchCase, hook);
+					// (not another one if it's also a few places earlier, as in anywhereOdds)
+					const again = Math.max(0, ...range(Math.max(0, i + 1 - w.start.length), i).map((j) => chance([places[i], places[j]], w.matchCase, hook)));
+					none += Math.log1p(-Math.min(1, (once - again) / flags));
+					most = Math.max(most, once);
+				}
+				return Math.max(most, flags * -Math.expm1(none));
+			}
+	}
+	return chance(placesOf(w), w.kind === 'exact' && w.matchCase, hook);
+}
+
+/** the chance that a word is at one of so many places */
+function anywhereOdds(w: Exact, places: number) {
+	const n = w.start.length;
+	const once = chance([w.start], w.matchCase);
+	// one that's also a few places earlier (0000 in 00000) isn't another one. The likeliest distance is nearly all of those, so this is within a few percent
+	const again = Math.max(0, ...range(1, n).map((i) => chance([w.start.padEnd(n + i, '?'), w.start.padStart(n + i, '?')], w.matchCase))) / once;
+	return -Math.expm1(Math.log1p(-once) + (places - 1) * Math.log1p(-once * (1 - again)));
+}
+
+/** the ones that count, likeliest first: one that another has in it adds nothing */
+function ownOf(wants: Typed[]) {
+	const all = wants.map((x) => [x, oddsOf(x)] as const).sort((a, b) => b[1] - a[1]);
+	return all.filter(([x], i) => !all.slice(0, i).some(([a]) => covers(a, x))).map(([x]) => x);
+}
+
 /** the chance that an address matches */
 export function oddsOf(w: Want): number {
+	if (w.hook !== undefined) return hookOdds(w, w.hook);
 	switch (w.kind) {
 		case 'zeros':
 		case 'ends':
 			return 16 ** -w.n;
 		case 'run':
 			return 16 ** -(w.at === 'both' ? 2 * w.n - 1 : w.n - 1);
-		case 'bytes': {
-			let sum = 0;
-			let ways = 1;
-			for (let k = 0; k <= 20; k++) {
-				if (k >= w.n) sum += ways * (1 / 256) ** k * (255 / 256) ** (20 - k);
-				ways = (ways * (20 - k)) / (k + 1);
-			}
-			return sum;
-		}
-		case 'exact': {
-			if (!w.anywhere) return chance([template(w)], w.matchCase);
-			const n = w.start.length;
-			const once = chance([w.start], w.matchCase);
-			// one that's also a few places earlier (0000 in 00000) isn't another one. The likeliest distance is nearly all of those, so this is within a few percent
-			const again = Math.max(0, ...range(1, n).map((i) => chance([w.start.padEnd(n + i, '?'), w.start.padStart(n + i, '?')], w.matchCase))) / once;
-			return -Math.expm1(Math.log1p(-once) + (40 - n) * Math.log1p(-once * (1 - again)));
-		}
-		case 'any': {
-			// one that another has in it adds nothing, and the others are as good as independent
-			const wants = w.wants.map((x) => [x, oddsOf(x)] as const).sort((a, b) => b[1] - a[1]);
-			const own = wants.filter(([x], i) => !wants.slice(0, i).some(([a]) => covers(a, x)));
-			return -Math.expm1(own.reduce((sum, [, odds]) => sum + Math.log1p(-odds), 0));
-		}
+		case 'bytes':
+			return bytesOdds(w.n, 20);
+		case 'exact':
+			return w.anywhere ? anywhereOdds(w, 41 - w.start.length) : chance([template(w)], w.matchCase);
+		case 'any':
+			// (as good as independent)
+			return -Math.expm1(ownOf(w.wants).reduce((sum, x) => sum + Math.log1p(-oddsOf(x)), 0));
 	}
 }
 
+/** what can't be a hook's address with these flags, as it needs other digits where they are: all of it, or one of several */
+export const clashOf = (w: Want): Want | undefined => (w.hook === undefined ? undefined : parts(w).find((x) => !hookOdds(x, w.hook!)));
+
 /** which digits of a match to point out */
 export function matched(w: Want, address: string): Set<number> {
+	if (w.hook !== undefined) return new Set([...matched(plain(w), address), ...range(HOOK_AT, 40)]);
 	switch (w.kind) {
 		case 'zeros':
 			return new Set(range(0, w.n));
@@ -204,6 +274,7 @@ const shorten = (text: string) => text.replace(/([#@])\1{8,}/g, (all, c) => `${c
 
 /** in words, to follow "Looking for" */
 export function describe(w: Want): string {
+	if (w.hook !== undefined) return `${describe(plain(w))}, as a Uniswap v4 hook (${flagsText(w.hook)})`;
 	switch (w.kind) {
 		case 'zeros':
 			return `${w.n} leading ${w.n === 1 ? 'zero' : 'zeros'}`;
@@ -229,7 +300,7 @@ export function short(w: Sized): string {
 		case 'zeros':
 			return `${w.n} ${w.n === 1 ? 'zero' : 'zeros'}`;
 		case 'bytes':
-			return describe(w);
+			return describe(plain(w));
 		default:
 			return w.kind === 'run' && w.at !== 'both' ? `${w.n} digits` : `${w.n} at both ends`;
 	}
@@ -262,8 +333,27 @@ export function expected(w: Sized, salts: number): [likely: Chance, lucky?: Chan
 const LETTERS = 'ghijklmnopqrstuvwxyz';
 const letters = (n: number) => LETTERS.slice(-n);
 
+/** as many zero bytes, spread out */
+const sketchBytes = (n: number, among: number) =>
+	range(0, 20)
+		.map((i) => (i < among && (i * n) % among < n ? '00' : '··'))
+		.join('');
+
 /** what a match looks like, 40 characters: `·` is any digit. Of several, the first */
 export function sketch(w: Want): string {
+	if (w.hook === undefined) return look(w);
+	const digits = [...(w.kind === 'bytes' ? sketchBytes(w.n - Number(!(w.hook & 0xff)), 18) : look(w))];
+	// (the digit before these stays as it is: it's any of 4)
+	for (const i of range(HOOK_AT + 1, 40)) {
+		const [before, digit] = [digits[i], flagsText(w.hook).at(i - 40)!];
+		if (before.toLowerCase() === digit) continue;
+		digits.forEach((c, k) => (k === i || (c === before && /[g-z]/.test(c))) && (digits[k] = digit));
+	}
+	return digits.join('');
+}
+
+/** the same, of the pattern alone */
+function look(w: Want): string {
 	switch (w.kind) {
 		case 'zeros':
 			return '0'.repeat(w.n).padEnd(40, '·');
@@ -277,9 +367,7 @@ export function sketch(w: Want): string {
 			return start.padEnd(40 - w.n, '·') + (w.mirror ? reverse(start) : start);
 		}
 		case 'bytes':
-			return range(0, 20)
-				.map((i) => ((i * w.n) % 20 < w.n ? '00' : '··'))
-				.join('');
+			return sketchBytes(w.n, 20);
 		case 'exact': {
 			// (anywhere: in the middle, but not across it, which is where it wraps when it's narrow)
 			const n = w.start.length;
@@ -287,16 +375,16 @@ export function sketch(w: Want): string {
 			return (w.matchCase ? t : t.toLowerCase()).replaceAll('?', '·');
 		}
 		case 'any':
-			return sketch(w.wants[0]);
+			return look(w.wants[0]);
 	}
 }
 
-/** a pattern as you'd type it (nothing for zero bytes, which can be anywhere) */
+/** a pattern as you'd type it (nothing for zero bytes, which can be anywhere, nor of a hook) */
 export function patternText(w: Want): string {
 	if (w.kind === 'bytes') return '';
 	if (w.kind === 'any') return w.wants.map(patternText).join(', ');
 	if (w.kind === 'exact' && w.anywhere) return `*${shorten(w.matchCase ? w.start : w.start.toLowerCase())}*`;
-	return shorten(sketch(w).replace(/·{4,}/, '*').replaceAll('·', '?'));
+	return shorten(look(w).replace(/·{4,}/, '*').replaceAll('·', '?'));
 }
 
 const parts = (w: Want) => (w.kind === 'any' ? w.wants : [w]);
@@ -373,6 +461,11 @@ const hex = (x: number) => `0x${(x >>> 0).toString(16)}u`;
 
 /** the GPU's test. Address words w0-w4 are little-endian, e1-o3 the interleaved lanes they're from */
 export function planOf(w: Want): Plan {
+	if (w.hook !== undefined) {
+		const { key, words, test, q, strict } = planOf(plain(w));
+		const [mask, flags] = [FLAGS, w.hook].map((x) => interleave(0, swap32(x)).map(hex));
+		return { key: `${key} hook ${w.hook}`, words: [...new Set([...words, 'e3', 'o3'])], test: `(${test}) && (((e3 ^ ${flags[0]}) & ${mask[0]}) | ((o3 ^ ${flags[1]}) & ${mask[1]})) == 0u`, q, strict };
+	}
 	switch (w.kind) {
 		case 'zeros':
 			// the fast one: half a lane, as it is
@@ -515,6 +608,11 @@ function anywhereTest(w: Exact): (digest: Uint32Array) => boolean {
 
 /** the CPU's test, of a digest as 8 little-endian words: one word where that's enough, as it is where it can be */
 export function testOf(w: Want): (digest: Uint32Array) => boolean {
+	if (w.hook !== undefined) {
+		const is = testOf(plain(w));
+		const [mask, flags] = [FLAGS, w.hook].map(swap32);
+		return (d) => ((d[7] ^ flags) & mask) === 0 && is(d);
+	}
 	switch (w.kind) {
 		case 'zeros': {
 			const mask = swap32(top(w.n));

@@ -12,9 +12,9 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { factoryAt, initCodeHash, readAddress, readDeployer, readHex, readInitCode, requiredPrefix } from '@/lib/contract';
 import { CREATEX, toBytes } from '@/lib/create2';
 import { linkOf, readLink } from '@/lib/link';
-import { parsePattern } from '@/lib/patterns';
+import { clashOf, parsePattern } from '@/lib/patterns';
 import { MAX_PREFIX } from '@/lib/search';
-import { type Found, speedKey, stopOf, useFound, useSettings } from '@/lib/useSaved';
+import { type Found, speedKey, stopOf, useFound, useSettings, wantOf } from '@/lib/useSaved';
 import { titleOf } from '@/lib/title';
 import { useAwake } from '@/lib/useAwake';
 import { useSearch } from '@/lib/useSearch';
@@ -47,10 +47,10 @@ export function App() {
 		if (read.hex && factory?.call === 'safeCreate2' && read.hex.length < 40) return { hex: '', error: 'This factory needs a whole address here (20 bytes)' };
 		return read;
 	}, [settings.prefix, factory]);
-	const want = settings.wants[settings.kind];
+	const want = useMemo(() => wantOf(settings), [settings]);
 	const [typed, setTyped] = useState(() => readLink(location.hash, settings).typed);
 	const wrong = create3 ? sender.error : (deployer.error ?? contract.error ?? prefix.error);
-	const blocked = !!wrong || (typed !== undefined && 'error' in parsePattern(typed));
+	const blocked = !!wrong || !!clashOf(want) || (typed !== undefined && 'error' in parsePattern(typed));
 
 	// ---- the search
 	const { limit, seconds } = stopOf(settings);

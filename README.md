@@ -22,6 +22,8 @@ It tries salts until the address has the pattern you want. Nothing leaves the br
 | `dead*, beef*, *c0ffee*` | any of these, up to 16: the chances add up |
 | zero bytes | the most `00` bytes, wherever they are |
 
+Any of them can also be a [Uniswap v4 hook](https://developers.uniswap.org/docs/protocols/v4/concepts/hooks): what a hook does is in the last 14 bits of its address, so pick its flags, and the rest of the address can still be what you want. That's 1 in 16,384 salts on top of the pattern.
+
 A length is the least: 8 zeros is 8 or more. After a match it looks for a longer one until you pause, or stops after as many as you say, or when the time you give it is up, with the longest it found by then. The tab's title says how it's going, and the computer doesn't go to sleep while it digs, as long as its tab is in front. What was found stays in the browser, and can be exported as JSON.
 
 The address bar has the pattern and what the address depends on, so to share a search, copy the link. That's all after the `#`, which browsers don't send to the server. With a CREATE3 deployer in it, someone else can dig for you, and only you can use what they find:
@@ -29,6 +31,7 @@ The address bar has the pattern and what the address depends on, so to share a s
 ```
 https://raffy.xyz/hexcavator/#p=*c0ffee*&create3=0x…
 https://raffy.xyz/hexcavator/#p=dead*beef&create2=0x…&hash=0x…
+https://raffy.xyz/hexcavator/#p=0000*&hook=0x00c0&create3=0x…
 ```
 
 ## CREATE2 or CREATE3

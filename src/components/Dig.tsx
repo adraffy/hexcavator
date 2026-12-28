@@ -41,7 +41,7 @@ const likely = ({ want, chance }: Chance) => `${short(want)}, ${formatChance(cha
 
 /** what's looked for, 40 characters: of several, one after another */
 function useSketch(want: Want) {
-	const sketches = want.kind === 'any' ? want.wants.map(sketch) : [sketch(want)];
+	const sketches = want.kind === 'any' ? want.wants.map((x) => sketch({ ...x, hook: want.hook })) : [sketch(want)];
 	const [turn, setTurn] = useState(0);
 	const several = sketches.length > 1;
 	useEffect(() => {
@@ -90,14 +90,15 @@ export function Dig({
 	const paused = search && !search.done && !running && search.tries > 0;
 	const odds = useMemo(() => oddsOf(now), [now]);
 	const rate = speed ?? lastSpeed;
-	const seconds = rate ? 1 / odds / rate : 0;
+	/** (0 if there's no such address) */
+	const seconds = rate && odds ? 1 / odds / rate : 0;
 	const longer = 'n' in want;
 	// ---- with a time: what to expect until then
 	const { seconds: time } = stopOf(s);
 	/** it's on its way, so the rest of its time counts */
 	const begun = !!search && !search.done && search.tries > 0;
 	const left = time && Math.max(0, time - (begun ? search.ms / 1000 : 0));
-	const salts = left && rate ? left * rate : 0;
+	const salts = left && rate && odds ? left * rate : 0;
 	const chance = salts ? chanceOf(now, salts) : 1;
 	const [good, lucky] = salts && 'n' in now ? expected(now, salts) : [];
 	const timed = s.by !== 'salts';
@@ -128,7 +129,7 @@ export function Dig({
 				</div>
 
 				<dl className="mx-auto grid w-full max-w-4xl grid-cols-2 gap-x-6 gap-y-3 text-center sm:grid-cols-4">
-					{time ? <Stat label="Chance by then" value={good ? likely(good) : salts ? formatChance(chance) : '–'} bad={chance < 0.05 && !search?.found} /> : <Stat label="Chance per salt" value={odds >= 1 ? 'every one' : `1 in ${formatCount(1 / odds)}`} />}
+					{time ? <Stat label="Chance by then" value={good ? likely(good) : salts ? formatChance(chance) : '–'} bad={chance < 0.05 && !search?.found} /> : <Stat label="Chance per salt" value={odds >= 1 ? 'every one' : !odds ? 'none' : `1 in ${formatCount(1 / odds)}`} />}
 					{time && longer ? <Stat label="With luck" value={lucky ? likely(lucky) : '–'} /> : <Stat label="Takes, on average" value={seconds ? formatTime(seconds) : '–'} bad={seconds > WEEK} />}
 					<Stat label="Speed" value={speed ? formatSpeed(speed) : lastSpeed ? `${formatSpeed(lastSpeed)} last time` : '–'} />
 					{begun && left !== undefined ? <Stat label="Time left" value={formatTime(left)} /> : <Stat label="Salts tried" value={search?.tries ? formatCount(search.tries) : running ? 'Starting…' : '–'} />}
