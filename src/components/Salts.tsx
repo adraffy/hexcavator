@@ -89,6 +89,8 @@ export function Salts({
 		<Panel
 			title={found.length === 1 ? 'Mined Salt' : `Mined Salts (${found.length})`}
 			icon={<GemIcon />}
+			// (green, as is the address box with a match)
+			tone="norm"
 			corner={
 				<span className="flex gap-1.5 text-muted-foreground">
 					<Button variant="outline" size="xs" onClick={() => download(found)} aria-label="Export" title="Save these salts as a JSON file">
