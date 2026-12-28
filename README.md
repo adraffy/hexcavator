@@ -2,7 +2,7 @@
 
 Dig up a CREATE2 or CREATE3 salt that gives your contract the address you want, on your GPU, in the browser: **https://raffy.xyz/hexcavator/**
 
-A [CREATE2](https://eips.ethereum.org/EIPS/eip-1014) address depends on the deployer, the init code's hash and a salt. So enter the first two (or the init code itself, or an artifact of Foundry, Hardhat or solc), and it tries salts until the address has the pattern you want. Nothing leaves the browser, and it doesn't deploy anything: it gives you the code for your own script.
+It tries salts until the address has the pattern you want. Nothing leaves the browser, and it doesn't deploy anything: it gives you the code for your own script.
 
 ## Patterns
 
@@ -26,6 +26,8 @@ A length is the least: 8 zeros is 8 or more. After a match it looks for a longer
 | the address depends on | the salt, the deployer, the init code | the salt, and who deploys it if it's locked |
 | so the contract can change after digging | no | yes |
 | hashes per salt | 1 | 3 |
+
+For [CREATE2](https://eips.ethereum.org/EIPS/eip-1014), enter the deployer and the init code, or its hash, or an artifact of Foundry, Hardhat or solc.
 
 CREATE3 is done with [CreateX](https://github.com/pcaversaccio/createx) (`0xba5Ed099633D3B313e4D5F7bdc1305d3c28ba5Ed`, `deployCreate3`). Its salts are locked to one address unless you choose otherwise: they start with it and a zero byte. Without that, anyone who sees a salt can deploy something else at its address, on every chain where you haven't yet.
 
