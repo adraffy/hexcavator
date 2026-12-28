@@ -9,10 +9,10 @@ import { exported } from '../src/lib/exported';
 import { tokensOf } from '../src/lib/highlight';
 import { linkOf, readLink } from '../src/lib/link';
 import { paramsOf } from '../src/lib/gpu';
-import { caseOf, found, isMatch, lengths, matched, MOST, oddsOf, parsePattern, patternText, planOf, scoreOf, sketch, suggested, testOf, type Typed, type Want, withCase } from '../src/lib/patterns';
+import { caseOf, chanceOf, expected, found, isMatch, lengths, matched, MOST, oddsOf, parsePattern, patternText, planOf, scoreOf, short, sketch, suggested, testOf, type Typed, type Want, withCase } from '../src/lib/patterns';
 import { Search } from '../src/lib/search';
 import { snippets } from '../src/lib/snippets';
-import { rowOf, type Settings } from '../src/lib/useSaved';
+import { rowOf, type Settings, stopOf } from '../src/lib/useSaved';
 import { HELPERS, interleave, keccakSource, NONCE, type Plan, roundConstants, testParams, wordSource } from '../src/lib/shader';
 import { keccak256 as reference } from './reference';
 
@@ -375,6 +375,71 @@ test('a search raises the bar at every match, or stops after some', async () => 
 	expect(one.hits[0].address).toMatch(/^a.*b$/);
 });
 
+test('a search stops when its time is up, with the best until then', async () => {
+	const slot = async (batch: Parameters<typeof cpu>[0]) => {
+		// (so that what was asked for in time comes back too late)
+		await new Promise((f) => setTimeout(f, 20));
+		return cpu(batch);
+	};
+	const engine = { kind: 'cpu', name: '', slots: [slot, slot], grain: 256, first: 4096, most: 4096, ms: 50, gentle: { slots: 1, ms: 50, rest: 0 }, lost: () => false } as const;
+	const go = async (want: Want, time: number, limit?: number) => {
+		const hits: { address: string; want: Want }[] = [];
+		const s: Search = new Search({ target: targets()[0], want, limit, time, onHit: (hit) => hits.push(hit) });
+		await s.run({ ...engine, slots: [...engine.slots] });
+		return { s, hits };
+	};
+	// one batch each, which counts, though it comes back after the time
+	const late = await go({ kind: 'zeros', n: 1 }, 1);
+	expect([late.s.timeUp, late.s.done, late.s.running, late.s.tries]).toEqual([true, true, false, 8192]);
+	expect(late.hits.length).toBeGreaterThan(0);
+	const lengths = late.hits.map((x) => (x.want as { n: number }).n);
+	expect(lengths).toEqual([...new Set(lengths)].toSorted((a, b) => a - b));
+	// nothing to find, and with a limit what comes first
+	const none = await go({ kind: 'zeros', n: 20 }, 60);
+	expect([none.s.timeUp, none.s.done, none.s.found, none.s.ms >= 60]).toEqual([true, true, 0, true]);
+	const first = await go(exact('a', ''), 1e6, 1);
+	expect([first.s.timeUp, first.s.done, first.hits.length]).toEqual([false, true, 1]);
+	// a pause doesn't count
+	const s: Search = new Search({ target: targets()[0], want: { kind: 'zeros', n: 20 }, time: 80, onHit() {} });
+	const over = s.run({ ...engine, slots: [...engine.slots] });
+	s.pause();
+	await over;
+	const { ms } = s;
+	await new Promise((f) => setTimeout(f, 100));
+	expect([s.done, s.ms]).toEqual([false, ms]);
+	await s.run({ ...engine, slots: [...engine.slots] });
+	expect([s.done, s.timeUp, s.ms >= 80]).toEqual([true, true, true]);
+	await s.run({ ...engine, slots: [...engine.slots] });
+	expect(s.running).toBe(false);
+});
+
+test('what to expect of a time', () => {
+	expect(chanceOf({ kind: 'zeros', n: 1 }, 2)).toBeCloseTo(1 - (15 / 16) ** 2, 12);
+	// (too unlikely for 1 - odds to be anything but 1)
+	expect(chanceOf({ kind: 'zeros', n: 20 }, 1e6) / (1e6 * 16 ** -20)).toBeCloseTo(1, 6);
+	const wants: Extract<Want, { n: number }>[] = [{ kind: 'zeros', n: 1 }, { kind: 'zeros', n: 9 }, { kind: 'run', at: 'both', n: 2 }, { kind: 'run', at: 'end', n: 3 }, { kind: 'ends', mirror: true, n: 1 }, { kind: 'bytes', n: 1 }];
+	for (const w of wants) for (const salts of [10, 1e4, 2e11, 1e40]) {
+		const [good, lucky] = expected(w, salts);
+		const all = Array.from({ length: lengths(w)[1] - w.n + 1 }, (_, i) => w.n + i).filter((n) => chanceOf({ ...w, n }, salts) >= 0.5);
+		expect(good.want).toEqual({ ...w, n: Math.max(w.n, ...all) });
+		expect(good.chance).toBe(chanceOf(good.want, salts));
+		if (good.want.n === lengths(w)[1]) expect(lucky).toBeUndefined();
+		else expect([lucky!.want.n, lucky!.chance < 0.5]).toEqual([good.want.n + 1, true]);
+		expect(short(good.want)).toContain(String(good.want.n));
+	}
+	// 10 minutes of an M4 Max
+	expect(expected({ kind: 'zeros', n: 6 }, 350e6 * 600).map((x) => `${short(x!.want)} ${Math.round(100 * x!.chance)}`)).toEqual(['9 zeros 95', '10 zeros 17']);
+
+	const zeros: Settings['wants']['zeros'] = { kind: 'zeros', n: 3 };
+	const of = (x: Partial<Settings>) => stopOf({ kind: 'zeros', wants: { zeros, exact: exact('a', 'b') }, limit: 7, time: 2, ...x } as Settings);
+	expect(of({ after: 'longer', by: 'hours' })).toEqual({});
+	expect(of({ after: 'stop', by: 'salts' })).toEqual({ limit: 7 });
+	expect(of({ after: 'stop', by: 'minutes' })).toEqual({ seconds: 120 });
+	expect(of({ after: 'stop', by: 'hours', time: 0 })).toEqual({ seconds: 3600 });
+	expect(of({ after: 'longer', by: 'salts', limit: 0, kind: 'exact' })).toEqual({ limit: 1 });
+	expect(of({ after: 'longer', by: 'hours', kind: 'exact' })).toEqual({ limit: 1, seconds: 7200 });
+});
+
 test('links: what one has is what was searched for, and nothing else changes', () => {
 	const [a, b] = [`0x${checksum(toHex(random(20)))}`, `0x${checksum(toHex(random(20)))}`];
 	const settings = (more: Partial<Settings> = {}, want: Want = { kind: 'zeros', n: 6 }): Settings => {
@@ -382,7 +447,7 @@ test('links: what one has is what was searched for, and nothing else changes', (
 			zeros: { kind: 'zeros', n: 3 }, run: { kind: 'run', at: 'start', n: 3 }, ends: { kind: 'ends', mirror: false, n: 3 }, bytes: { kind: 'bytes', n: 3 },
 			exact: { kind: 'exact', start: '123', end: '', matchCase: false },
 		};
-		return { call: 'create2', locked: true, sender: a, deployer: b, given: 'code', code: '0x6001', args: '', hash: '', prefix: '', after: 'stop', limit: 7, gentle: true, speeds: { x: 1 }, ...more, kind: rowOf(want), wants: { ...wants, [rowOf(want)]: want } };
+		return { call: 'create2', locked: true, sender: a, deployer: b, given: 'code', code: '0x6001', args: '', hash: '', prefix: '', after: 'stop', by: 'salts', limit: 7, time: 10, gentle: true, speeds: { x: 1 }, ...more, kind: rowOf(want), wants: { ...wants, [rowOf(want)]: want } };
 	};
 	const codeHash = toHex(keccak256(toBytes('6001')));
 	const link = (s: Settings) => linkOf(s, s.code === '0x6001' ? codeHash : undefined);

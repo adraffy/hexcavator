@@ -13,7 +13,7 @@ import { CREATEX, toBytes } from '@/lib/create2';
 import { linkOf, readLink } from '@/lib/link';
 import { parsePattern } from '@/lib/patterns';
 import { MAX_PREFIX } from '@/lib/search';
-import { type Found, speedKey, useFound, useSettings } from '@/lib/useSaved';
+import { type Found, speedKey, stopOf, useFound, useSettings } from '@/lib/useSaved';
 import { useSearch } from '@/lib/useSearch';
 import { cn } from '@/lib/utils';
 
@@ -50,11 +50,12 @@ export function App() {
 	const blocked = !!wrong || (typed !== undefined && 'error' in parsePattern(typed));
 
 	// ---- the search
-	const limit = settings.after === 'stop' || !('n' in want) ? settings.limit || 1 : undefined;
-	const key = JSON.stringify([create3 ? sender.hex : [deployer.hex, contract.hex, prefix.hex], want, limit]);
+	const { limit, seconds } = stopOf(settings);
+	const key = JSON.stringify([create3 ? sender.hex : [deployer.hex, contract.hex, prefix.hex], want, limit, seconds]);
 	const search = current?.key === key ? current.search : undefined;
 	/** the last one of this search */
 	const [best, setBest] = useState<{ key: string; x: Found }>();
+	const shown = best?.key === key ? best.x : undefined;
 	const dig = () => {
 		if (!search || search.done) setBest(undefined);
 		void start(key, () => ({
@@ -62,6 +63,7 @@ export function App() {
 			prefix: toBytes(requiredPrefix(factory, prefix.hex)),
 			want,
 			limit,
+			time: seconds && seconds * 1000,
 			gentle: () => latest.current.gentle,
 			onHit: (hit) => {
 				const by = create3 ? { deployer: CREATEX, hash: '', create3: { sender: sender.hex || undefined } } : { deployer: deployer.hex, hash: contract.hex };
@@ -114,7 +116,7 @@ export function App() {
 				</div>
 			</header>
 
-			<Dig settings={settings} set={set} engine={engine} want={want} search={search} best={best?.key === key ? best.x : undefined} running={running} speed={speed} lastSpeed={settings.speeds[speedKey(settings)]} blocked={blocked} error={error} onStart={dig} onPause={pause} />
+			<Dig settings={settings} set={set} engine={engine} want={want} search={search} best={shown} running={running} speed={speed} lastSpeed={settings.speeds[speedKey(settings)]} blocked={blocked} error={error} onStart={dig} onPause={pause} />
 
 			<div className="grid items-start gap-4 md:grid-cols-2">
 				<Pattern settings={settings} set={set} typed={typed} onType={setTyped} disabled={running} />

@@ -34,6 +34,8 @@ export type SearchOptions = {
 	want: Want;
 	/** stop after this many; without it, every match has to be longer than the last, until it's paused */
 	limit?: number;
+	/** stop after digging this long, without the pauses (what comes first, with a limit) */
+	time?: number;
 	/** whether to leave most of the GPU (or half of the CPU) to everything else; asked before every batch */
 	gentle?: () => boolean;
 	onHit: (hit: Hit) => void;
@@ -49,8 +51,10 @@ export class Search {
 	/** salts tried */
 	tries = 0;
 	found = 0;
-	/** there's nothing more to find */
-	done = false;
+	/** it has all it should find */
+	#full = false;
+	/** it stopped because of the time */
+	timeUp = false;
 	/** the last time it ran: whether that's going on, since when, and when its last batches are back */
 	#run: Run = { on: false, from: 0, over: Promise.resolve() };
 	/** how long it ran, the times before */
@@ -71,6 +75,11 @@ export class Search {
 
 	get running() {
 		return this.#run.on;
+	}
+
+	/** it won't go on */
+	get done() {
+		return this.#full || this.timeUp;
 	}
 
 	/** how long it's been digging, without the pauses */
@@ -124,6 +133,11 @@ export class Search {
 		let count = engine.first;
 		try {
 			while (run.on) {
+				if (this.ms >= (this.options.time ?? Infinity)) {
+					// (what's still in the engine counts too)
+					this.timeUp = true;
+					break;
+				}
 				const gentle = this.options.gentle?.() ?? false;
 				if (gentle && index >= engine.gentle.slots) {
 					await sleep(100);
@@ -144,7 +158,7 @@ export class Search {
 				const ms = Math.max(0.2, performance.now() - t) / queued;
 				this.tries += count;
 				for (const x of nonces) {
-					if (this.done) break;
+					if (this.#full) break;
 					this.check(this.salt(x, epoch), want);
 				}
 				const next = Math.min(engine.most, count * Math.min(4, Math.max(0.25, target / ms)));
@@ -166,12 +180,12 @@ export class Search {
 		this.found++;
 		const has = found(want, address);
 		onHit({ address, salt: toHex(salt), want: has, took: { ms: this.ms, tries: this.tries } });
-		if (limit || !('n' in has)) this.done = this.found >= (limit ?? MAX_LIMIT);
-		else if (has.n >= lengths(want)[1]) this.done = true;
+		if (limit || !('n' in has)) this.#full = this.found >= (limit ?? MAX_LIMIT);
+		else if (has.n >= lengths(want)[1]) this.#full = true;
 		else {
 			this.want = { ...has, n: has.n + 1 };
 			this.odds = oddsOf(this.want);
 		}
-		if (this.done) this.pause();
+		if (this.#full) this.pause();
 	}
 }

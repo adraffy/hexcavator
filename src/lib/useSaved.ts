@@ -38,9 +38,11 @@ export type Settings = {
 	prefix: string;
 	kind: Kind;
 	wants: { [K in Exclude<Kind, 'exact'>]: Extract<Want, { kind: K }> } & { exact: Extract<Want, { kind: 'exact' | 'any' }> };
-	/** at a match: look for a longer one, or stop after `limit` */
+	/** at a match: look for a longer one, or stop after `limit` salts, or `time` minutes or hours (and look for longer ones until then) */
 	after: 'longer' | 'stop';
+	by: 'salts' | 'minutes' | 'hours';
 	limit: number;
+	time: number;
 	gentle: boolean;
 	/** salts per second, the last time (see speedKey) */
 	speeds: Record<string, number>;
@@ -48,6 +50,14 @@ export type Settings = {
 
 /** what the speed depends on, besides the computer */
 export const speedKey = (s: Settings) => `${s.call}${s.gentle ? ' gentle' : ''}`;
+
+/** when a search stops: after some salts, or some seconds, or neither. Without a length there's nothing longer to look for: then it's the first match, or the time */
+export function stopOf(s: Settings): { limit?: number; seconds?: number } {
+	const longer = 'n' in s.wants[s.kind];
+	if (longer && s.after === 'longer') return {};
+	if (s.by === 'salts') return { limit: s.limit || 1 };
+	return { limit: longer ? undefined : 1, seconds: (s.time || 1) * (s.by === 'hours' ? 3600 : 60) };
+}
 
 /** with the length to start with */
 const sized = <T extends Want & { n: number }>(w: T): T => ({ ...w, n: suggested(w) });
@@ -71,7 +81,9 @@ const DEFAULTS: Settings = {
 		bytes: sized({ kind: 'bytes', n: 0 }),
 	},
 	after: 'longer',
+	by: 'salts',
 	limit: 1,
+	time: 10,
 	gentle: false,
 	speeds: {},
 };

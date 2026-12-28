@@ -7,13 +7,12 @@ import { Digits } from '@/components/Digits';
 import { PickIcon } from '@/components/PickIcon';
 import { Panel } from '@/components/Row';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { checksum } from '@/lib/create2';
 import type { Engine } from '@/lib/engine';
-import { formatCount, formatSpeed, formatTime } from '@/lib/format';
-import { describe, matched, oddsOf, sketch, type Want } from '@/lib/patterns';
+import { formatChance, formatCount, formatSpeed, formatTime } from '@/lib/format';
+import { type Chance, chanceOf, describe, expected, matched, oddsOf, short, sketch, type Want } from '@/lib/patterns';
 import { MAX_LIMIT, type Search } from '@/lib/search';
-import type { Found, Settings } from '@/lib/useSaved';
+import { type Found, type Settings, stopOf } from '@/lib/useSaved';
 import { cn } from '@/lib/utils';
 
 function Stat({ label, value, bad }: { label: string; value: string; bad?: boolean }) {
@@ -29,7 +28,16 @@ function Stat({ label, value, bad }: { label: string; value: string; bad?: boole
 const WEEK = 7 * 86400;
 
 /** the one button that matters */
-const BIG = 'order-1 h-12 w-full md:w-44 gap-2.5 rounded-xl text-lg font-semibold md:order-2 [&_svg]:size-5.5!';
+const BIG = 'order-1 h-12 w-full gap-2.5 rounded-xl text-lg font-semibold md:order-2 md:w-44 [&_svg]:size-5.5!';
+
+/** a field that's part of a box */
+const PART = 'border-l border-input bg-transparent font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50';
+
+/** the most minutes or hours */
+const MAX_TIME = 999;
+
+/** 9 zeros, 95% */
+const likely = ({ want, chance }: Chance) => `${short(want)}, ${formatChance(chance)}`;
 
 /** what's looked for, 40 characters: of several, one after another */
 function useSketch(want: Want) {
@@ -84,6 +92,15 @@ export function Dig({
 	const rate = speed ?? lastSpeed;
 	const seconds = rate ? 1 / odds / rate : 0;
 	const longer = 'n' in want;
+	// ---- with a time: what to expect until then
+	const { seconds: time } = stopOf(s);
+	/** it's on its way, so the rest of its time counts */
+	const begun = !!search && !search.done && search.tries > 0;
+	const left = time && Math.max(0, time - (begun ? search.ms / 1000 : 0));
+	const salts = left && rate ? left * rate : 0;
+	const chance = salts ? chanceOf(now, salts) : 1;
+	const [good, lucky] = salts && 'n' in now ? expected(now, salts) : [];
+	const amount = s.by === 'salts' ? s.limit : s.time;
 	const looks = useSketch(want);
 	// (of what's found only the digits that match: all of it is with the salts)
 	const has = best && matched(best.want, best.address);
@@ -99,47 +116,62 @@ export function Dig({
 					<Digits text={shown} strong={new Set([...shown].flatMap((c, i) => (c === '·' ? [] : [i])))} className="hero-digits" />
 				</div>
 
-				<dl className="mx-auto grid w-full max-w-3xl grid-cols-2 gap-x-6 gap-y-3 text-center sm:grid-cols-4">
-					<Stat label="Chance per salt" value={odds >= 1 ? 'every one' : `1 in ${formatCount(1 / odds)}`} />
-					<Stat label="Takes, on average" value={seconds ? formatTime(seconds) : '–'} bad={seconds > WEEK} />
+				<dl className="mx-auto grid w-full max-w-4xl grid-cols-2 gap-x-6 gap-y-3 text-center sm:grid-cols-4">
+					{time ? <Stat label="Chance by then" value={good ? likely(good) : salts ? formatChance(chance) : '–'} bad={chance < 0.05 && !search?.found} /> : <Stat label="Chance per salt" value={odds >= 1 ? 'every one' : `1 in ${formatCount(1 / odds)}`} />}
+					{time && longer ? <Stat label="With luck" value={lucky ? likely(lucky) : '–'} /> : <Stat label="Takes, on average" value={seconds ? formatTime(seconds) : '–'} bad={seconds > WEEK} />}
 					<Stat label="Speed" value={speed ? formatSpeed(speed) : lastSpeed ? `${formatSpeed(lastSpeed)} last time` : '–'} />
-					<Stat label="Salts tried" value={search?.tries ? formatCount(search.tries) : running ? 'Starting…' : '–'} />
+					{begun && left !== undefined ? <Stat label="Time left" value={formatTime(left)} /> : <Stat label="Salts tried" value={search?.tries ? formatCount(search.tries) : running ? 'Starting…' : '–'} />}
 				</dl>
 
 				{/* (in the color of the box's border) */}
 				<hr className="-mx-3 border-inherit sm:-mx-5" />
 
-				{/* the button in the middle and the rest at the left edge (of the stats), so that neither moves when the other changes; where that's too narrow, the button is on top, as wide as it gets */}
-				<div className="mx-auto grid w-full max-w-3xl items-center gap-x-4 gap-y-3 md:grid-cols-[1fr_auto_1fr]">
+				{/* the button in the middle and the rest at the left edge (of the stats), so that neither moves when the other changes; where that's too narrow, the button is at the right, or on top and as wide as it gets */}
+				<div className="mx-auto grid w-full max-w-4xl items-center gap-x-4 gap-y-3 md:grid-cols-[1fr_auto] lg:grid-cols-[1fr_auto_1fr]">
 					<div className="order-2 flex min-h-10 flex-wrap items-center gap-2 text-sm md:order-1">
-						{longer && (
-							<Choice
-								label="At a match"
-								value={s.after}
-								options={[
-									['longer', <InfinityIcon key="icon" className="size-5!" aria-label="Look for longer" />, 'Look for longer: every match raises the bar, until you pause'],
-									['stop', 'Stop after', 'Stop after this many matches, each of at least this length'],
-								]}
-								onChange={(after) => set({ after })}
-								disabled={running}
-							/>
-						)}
-						{(!longer || s.after === 'stop') && (
-							<label className="flex items-center gap-2 whitespace-nowrap">
-								{!longer && 'Stop after'}
-								<Input
-									type="number"
-									min={1}
-									max={MAX_LIMIT}
-									className="h-10 w-24 bg-background px-3 text-center text-lg font-medium tabular-nums md:text-lg"
-									aria-label="Stop after how many"
-									value={s.limit || ''}
+						{/* one box for all of it, as high whichever it is */}
+						<div className="inline-flex h-10 items-stretch rounded-lg border border-input bg-background whitespace-nowrap">
+							{longer ? (
+								<Choice
+									look="field"
+									label="At a match"
+									value={s.after}
+									options={[
+										['longer', <InfinityIcon key="icon" aria-label="Look for longer" />, 'Look for longer: every match raises the bar, until you pause'],
+										['stop', 'Stop after', 'Stop after this many matches, each of at least this length, or after a time: then every match raises the bar until it is up'],
+									]}
+									onChange={(after) => set({ after })}
 									disabled={running}
-									onChange={(e) => set({ limit: Math.min(MAX_LIMIT, Math.max(0, Math.floor(Number(e.target.value)) || 0)) })}
-									onBlur={() => !s.limit && set({ limit: 1 })}
 								/>
-							</label>
-						)}
+							) : (
+								<span className={cn('self-center px-3 font-medium', running && 'opacity-50')}>Stop after</span>
+							)}
+							{(!longer || s.after === 'stop') && (
+								<>
+									<input
+										type="number"
+										min={1}
+										max={s.by === 'salts' ? MAX_LIMIT : MAX_TIME}
+										className={cn(PART, 'w-14 text-center text-lg tabular-nums')}
+										aria-label="Stop after how many"
+										value={amount || ''}
+										disabled={running}
+										onChange={(e) => {
+											const n = Math.max(0, Math.floor(Number(e.target.value)) || 0);
+											set(s.by === 'salts' ? { limit: Math.min(MAX_LIMIT, n) } : { time: Math.min(MAX_TIME, n) });
+										}}
+										onBlur={() => !amount && set(s.by === 'salts' ? { limit: 1 } : { time: 1 })}
+									/>
+									<select className={cn(PART, 'rounded-r-[7px] px-1.5 sm:px-2')} aria-label="Salts, minutes or hours" value={s.by} disabled={running} onChange={(e) => set({ by: e.target.value as Settings['by'] })}>
+										{(['salts', 'minutes', 'hours'] as const).map((by) => (
+											<option key={by} value={by} className="bg-background">
+												{(by === 'salts' ? s.limit : s.time) === 1 ? by.slice(0, -1) : by}
+											</option>
+										))}
+									</select>
+								</>
+							)}
+						</div>
 					</div>
 					{running ? (
 						<Button size="lg" className={cn(BIG, 'bg-red-600 text-white hover:bg-red-500 dark:bg-red-600 dark:hover:bg-red-500')} onClick={onPause}>
@@ -151,6 +183,7 @@ export function Dig({
 						</Button>
 					)}
 				</div>
+				{search?.timeUp && !search.found && !running && <p className="text-center text-sm">Time’s up, and nothing matched. Try a shorter pattern, or more time.</p>}
 				{error && <p className="text-center text-sm text-red-700 dark:text-red-400">{error}</p>}
 				{engine?.kind === 'cpu' && (
 					<p className="text-center text-sm text-amber-800 dark:text-amber-300">

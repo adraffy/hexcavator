@@ -10,6 +10,9 @@ export function formatCount(n: number): string {
 /** salts per second */
 export const formatSpeed = (n: number) => `${new Intl.NumberFormat('en', { maximumSignificantDigits: 3 }).format(n / 1e6)} MH/s`;
 
+/** 95% */
+export const formatChance = (p: number) => (p > 0.99 ? 'over 99%' : p < 0.01 ? 'under 1%' : `${Math.round(p * 100)}%`);
+
 const UNITS = [
 	['second', 1],
 	['minute', 60],

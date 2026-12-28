@@ -18,12 +18,12 @@ export function Choice<T extends string | number>({
 	options: readonly (readonly [value: T, text: ReactNode, title?: string, color?: string])[];
 	onChange: (value: T) => void;
 	disabled?: boolean;
-	/** `large`: for icons, as wide as `--tool`; `small`: as high as a small button */
-	look?: 'small' | 'normal' | 'large';
+	/** `large`: for icons, as wide as `--tool`; `small`: as high as a small button; `field`: without a border, for in one that's as high as a large field */
+	look?: 'small' | 'normal' | 'large' | 'field';
 	className?: string;
 }) {
 	return (
-		<div role="radiogroup" aria-label={label} className={cn('inline-flex border border-input bg-background', look === 'small' ? 'rounded-md p-px' : 'flex-wrap rounded-lg p-0.5', className)}>
+		<div role="radiogroup" aria-label={label} className={cn('inline-flex', look !== 'field' && 'border border-input bg-background', look === 'small' ? 'rounded-md p-px' : 'rounded-lg p-0.5', look !== 'small' && look !== 'field' && 'flex-wrap', className)}>
 			{options.map(([v, text, title, color]) => (
 				<button
 					key={v}
@@ -37,6 +37,7 @@ export function Choice<T extends string | number>({
 						'inline-flex items-center justify-center gap-1 font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50',
 						look === 'small' ? 'h-6 rounded-[5px] px-1.5 text-xs' : 'rounded-md text-[0.8rem]',
 						look === 'normal' && 'h-6.5 px-2 [&_svg]:size-3.5',
+						look === 'field' && 'h-8.5 px-2 text-sm sm:px-2.5 [&_svg]:size-5',
 						look === 'large' && 'relative h-9 w-(--tool,2.25rem) pointer-coarse:h-10 @min-[36rem]:h-10 [&_svg]:size-5 @min-[36rem]:[&_svg]:size-5.5',
 						v === value ? (color ?? 'bg-ens-blue text-white') : 'text-muted-foreground hover:bg-muted hover:text-foreground',
 					)}

@@ -35,6 +35,7 @@ Guidance for coding agents working on this repo.
 - **No plain CREATE**: it was tried and taken out. Its nonces cost a transaction each, so there's nothing to dig.
 - **The snippets** were each run with forge and cast against the factories' real code. Do that again after changing one.
 - **Links are out there**: `readLink` has to keep reading what `linkOf` has written.
+- **When a search stops** is `stopOf` in `useSaved.ts`: a number of salts, a time, or neither. With a time every match raises the bar, and what's still in the engine when it's up counts. What to expect of a time is `expected` in `patterns.ts`.
 - **Every match is hashed again on the CPU** (`Search.check`) before it's shown. Keep it that way.
 - **Measure before changing the shader** (`test/speed.html`), with nothing else on the GPU. Speeds in the README are measured. They drift by 5-10% as the GPU warms up, so compare two shaders in short turns, one right after the other.
 - **Firefox hears of finished batches late** (every 100 ms, until its bug 1870699's fix is out): with two in the queue that looked like work, and an M4 Max did 12 MH/s instead of 350. So there are four there, and `gpu.ts` submits nothing every 4 ms. Only there: four make the page less smooth (45 frames a second instead of 58 on an A18 Pro), so measure that too, in a tab that's in front, not only the speed. Batches are sized by how long they take to come back, so think of that when changing `slots` or `ms`.

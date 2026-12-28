@@ -24,6 +24,8 @@ export type Want =
 /** what can be typed, one at a time */
 export type Typed = Exclude<Want, { kind: 'bytes' | 'any' }>;
 type Exact = Extract<Want, { kind: 'exact' }>;
+/** what has a length, so that there's a longer one */
+export type Sized = Extract<Want, { n: number }>;
 
 /** the lengths to pick from: up to far more than anyone can find, to see how long that takes */
 export const lengths = (w: Want): [min: number, max: number] => (w.kind === 'run' ? [2, w.at === 'both' ? 14 : 20] : w.kind === 'zeros' ? [1, 24] : [1, 18]);
@@ -219,6 +221,41 @@ export function describe(w: Want): string {
 		case 'any':
 			return w.wants.map(describe).join(', or ');
 	}
+}
+
+/** the same, only how long it is */
+export function short(w: Sized): string {
+	switch (w.kind) {
+		case 'zeros':
+			return `${w.n} ${w.n === 1 ? 'zero' : 'zeros'}`;
+		case 'bytes':
+			return describe(w);
+		default:
+			return w.kind === 'run' && w.at !== 'both' ? `${w.n} digits` : `${w.n} at both ends`;
+	}
+}
+
+export type Chance = { want: Sized; chance: number };
+/** how likely it is to find one among this many salts */
+export function chanceOf(w: Want, salts: number): number {
+	const odds = oddsOf(w);
+	// (1 - (1 - odds) ** salts, for odds that are too small for that)
+	return odds >= 1 ? 1 : -Math.expm1(salts * Math.log1p(-odds));
+}
+/** what to expect of this many salts, when every match has to be longer than the last: the longest that's more likely than not (or the shortest that's asked for), and the next one, with luck */
+export function expected(w: Sized, salts: number): [likely: Chance, lucky?: Chance] {
+	const at = (n: number): Chance => {
+		const want = { ...w, n };
+		return { want, chance: chanceOf(want, salts) };
+	};
+	const most = lengths(w)[1];
+	let likely = at(w.n);
+	while (likely.want.n < most) {
+		const next = at(likely.want.n + 1);
+		if (next.chance < 0.5) return [likely, next];
+		likely = next;
+	}
+	return [likely];
 }
 
 /** letters past f, for digits that can be anything but have to be the same: `n` different ones */
