@@ -147,7 +147,7 @@ export function Pattern({
 				{/* (the only one that can't be typed, so that nothing above explains it) */}
 				{want.kind === 'bytes' && (
 					<p className="text-xs leading-5 text-muted-foreground">
-						Finds addresses with many <Chip>00</Chip> bytes, in any position. They save gas when the address is used in a contract call: a <Chip>00</Chip> byte costs 4 gas, any other byte costs 16.
+						Finds addresses with many <Chip>00</Chip> bytes, in any position. They save gas when the address is used in a contract call: a zero byte costs 4 gas, any other byte costs 16.
 					</p>
 				)}
 			</fieldset>
