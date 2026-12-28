@@ -1,7 +1,7 @@
 // The search: what it's looking for or what of it the last match has, how it's going, the button, and how to go about it.
 
 import { useEffect, useMemo, useState } from 'react';
-import { InfinityIcon, MapPinIcon, PauseIcon, PlayIcon } from 'lucide-react';
+import { ChevronDownIcon, InfinityIcon, MapPinIcon, PauseIcon, PlayIcon } from 'lucide-react';
 import { Choice } from '@/components/Choice';
 import { Digits } from '@/components/Digits';
 import { PickIcon } from '@/components/PickIcon';
@@ -175,14 +175,17 @@ export function Dig({
 										}}
 										onBlur={() => !amount && set(timed ? { time: 1 } : { limit: 1 })}
 									/>
-									{/* (as wide for 1 minute as for 10 minutes) */}
-									<select className={cn(PART, 'min-w-22 rounded-r-[7px] px-1.5 sm:px-2')} aria-label="Salts, or a unit of time" value={s.by} disabled={running} onChange={(e) => set({ by: e.target.value as Settings['by'] })}>
-										{(['salts', ...Object.keys(TIMES)] as Settings['by'][]).map((by) => (
-											<option key={by} value={by} className="bg-background">
-												{(by === 'salts' ? s.limit : s.time) === 1 ? by.slice(0, -1) : by}
-											</option>
-										))}
-									</select>
+									{/* (as wide for 1 minute as for 10 minutes. The browser's own arrow is too close to the edge) */}
+									<span className="relative flex">
+										<select className={cn(PART, 'peer min-w-25 appearance-none rounded-r-[7px] pr-8 pl-2.5')} aria-label="Salts, or a unit of time" value={s.by} disabled={running} onChange={(e) => set({ by: e.target.value as Settings['by'] })}>
+											{(['salts', ...Object.keys(TIMES)] as Settings['by'][]).map((by) => (
+												<option key={by} value={by} className="bg-background">
+													{(by === 'salts' ? s.limit : s.time) === 1 ? by.slice(0, -1) : by}
+												</option>
+											))}
+										</select>
+										<ChevronDownIcon aria-hidden className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground peer-disabled:opacity-50" />
+									</span>
 								</>
 							)}
 						</div>
