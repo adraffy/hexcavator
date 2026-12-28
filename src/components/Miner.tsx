@@ -1,7 +1,8 @@
 // Beside the title: a miner in pixels, who digs hex digits out of blocks while a search does.
 
-import { useEffect, useReducer, useRef } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { draw, FRAME, HEIGHT, WHOLE, WIDTH } from '@/lib/miner';
+import { cn } from '@/lib/utils';
 
 /** how many frames he's happy for */
 const HAPPY = 40;
@@ -22,6 +23,8 @@ export function Miner({ digging, found }: { digging: boolean; found?: unknown })
 	/** frames left to be happy for, and about what */
 	const happy = useRef({ left: 0, about: found });
 	const [clicks, clicked] = useReducer((n: number) => n + 1, 0);
+	/** he's at nothing, so a click gets him to dig */
+	const [ready, setReady] = useState(false);
 
 	useEffect(() => {
 		const g = canvas.current!.getContext('2d')!;
@@ -35,7 +38,9 @@ export function Miner({ digging, found }: { digging: boolean; found?: unknown })
 		// after the last one of a search he stays like that
 		const pose = found !== undefined && !digging ? 0 : undefined;
 		draw(g, frame.current, alone() ? undefined : pose);
-		if (!alone() && (still || (!digging && !happy.current.left))) return;
+		const moves = alone() || (!still && (digging || happy.current.left > 0));
+		setReady(!digging && !moves);
+		if (!moves) return;
 		let last = 0;
 		let id = requestAnimationFrame(function next(now) {
 			id = requestAnimationFrame(next);
@@ -46,16 +51,22 @@ export function Miner({ digging, found }: { digging: boolean; found?: unknown })
 			else {
 				draw(g, frame.current, pose);
 				cancelAnimationFrame(id);
+				setReady(true);
 			}
 		});
 		return () => cancelAnimationFrame(id);
 	}, [digging, found, clicks]);
 
 	const click = () => {
-		// (not while he's at something)
-		if (digging || happy.current.left || frame.current < until.current!) return;
+		if (!ready) return;
 		until.current = frame.current + WHOLE;
 		clicked();
 	};
-	return <canvas ref={canvas} width={WIDTH} height={HEIGHT} aria-hidden onClick={click} className="-my-1 hidden h-11 w-32 cursor-pointer [image-rendering:pixelated] md:block" />;
+	return (
+		// the title's hover, as high, but only when there's something to click for
+		<div aria-hidden onClick={click} className={cn('-m-1.5 hidden h-13 rounded-lg px-1.5 md:block', ready && 'cursor-pointer hover:bg-muted/70')}>
+			{/* (the ground is on the title's baseline. He needs what's above the box to hop) */}
+			<canvas ref={canvas} width={WIDTH} height={HEIGHT} className="-mt-1.25 h-11 w-32 [image-rendering:pixelated]" />
+		</div>
+	);
 }
