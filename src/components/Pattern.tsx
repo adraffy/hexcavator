@@ -6,8 +6,8 @@ import { Choice, Option, Slider } from '@/components/Choice';
 import { Problem } from '@/components/Field';
 import { Panel } from '@/components/Row';
 import { Input } from '@/components/ui/input';
-import { type Kind, lengths, parsePattern, patternText, type Want } from '@/lib/patterns';
-import type { Settings } from '@/lib/useSaved';
+import { caseOf, lengths, parsePattern, patternText, suggested, type Want, withCase } from '@/lib/patterns';
+import { type Kind, rowOf, type Settings } from '@/lib/useSaved';
 import { cn } from '@/lib/utils';
 
 /** `about`: on hover */
@@ -45,16 +45,15 @@ export function Pattern({
 	const type = (text: string) => {
 		onType(text);
 		const parsed = parsePattern(text);
-		if ('want' in parsed) set({ kind: parsed.want.kind, wants: { ...s.wants, [parsed.want.kind]: parsed.want } });
+		if ('want' in parsed) set({ kind: rowOf(parsed.want), wants: { ...s.wants, [rowOf(parsed.want)]: parsed.want } });
 	};
 	const want = s.wants[s.kind];
-	const change = (patch: object) => {
-		const next = { ...want, ...patch } as Want;
+	const cased = caseOf(want);
+	const change = (next: Want) => {
 		if ('n' in next) next.n = Math.min(Math.max(next.n, lengths(next)[0]), lengths(next)[1]);
 		onType(undefined);
 		set({ wants: { ...s.wants, [s.kind]: next } });
 	};
-	const longer = 'n' in want;
 	return (
 		<Panel title="Pattern" icon={<RegexIcon />}>
 			<fieldset disabled={disabled} className="grid min-w-0 gap-3.5 px-3 pb-4">
@@ -76,7 +75,7 @@ export function Pattern({
 						<p className="text-xs leading-5 text-muted-foreground">
 							Hex digits, <Chip>#</Chip> for 0-9, <Chip>@</Chip> for a-f, <Chip>?</Chip> for any, and <Chip>g-z</Chip> for any digit too, but the same letter is the same digit each time.{' '}
 							<Chip>*</Chip> is the rest: <Chip>dead*</Chip> at the start, <Chip>*beef</Chip> at the end, <Chip>*c0ffee*</Chip> anywhere. <Chip>{'■{n}'}</Chip> is n of <Chip>■</Chip>, like{' '}
-							<Chip>{'#{40}'}</Chip> for no letters at all.
+							<Chip>{'#{40}'}</Chip> for no letters at all. Put a <Chip>,</Chip> between several to find any.
 						</p>
 					)}
 				</div>
@@ -99,7 +98,7 @@ export function Pattern({
 							)}
 						>
 							<span className="shrink-0 text-sm font-medium">{name}</span>
-							<code className="text-right text-xs break-all text-muted-foreground">{patternText(s.wants[kind]) || '*00*00*'}</code>
+							<code className="text-right text-xs wrap-anywhere text-muted-foreground">{patternText(s.wants[kind]) || '*00*00*'}</code>
 						</button>
 					))}
 				</div>
@@ -114,7 +113,11 @@ export function Pattern({
 								['end', withIcon(<ArrowRightToLineIcon />, 'End')],
 								['both', withIcon(<MoveHorizontalIcon />, 'Both ends')],
 							]}
-							onChange={(at) => change({ at })}
+							onChange={(at) => {
+								const next = { ...want, at };
+								// (from one's usual length to the other's: both ends are twice the digits)
+								change(want.n === suggested(want) ? { ...next, n: suggested(next) } : next);
+							}}
 							disabled={disabled}
 						/>
 					</Option>
@@ -128,18 +131,26 @@ export function Pattern({
 								[0, 'Same', '0x1234*1234'],
 								[1, 'Mirrored', '0x1234*4321'],
 							]}
-							onChange={(mirror) => change({ mirror: !!mirror })}
+							onChange={(mirror) => change({ ...want, mirror: !!mirror })}
 							disabled={disabled}
 						/>
 					</Option>
 				)}
-				{want.kind === 'exact' && /[a-f]/i.test(want.start + want.end) && (
+				{cased && (
 					<label className="flex items-center gap-2 text-sm">
-						<input type="checkbox" className="size-4 accent-blue-600" checked={want.matchCase} onChange={(e) => change({ matchCase: e.target.checked })} />
+						<input
+							type="checkbox"
+							className="size-4 accent-blue-600"
+							ref={(e) => {
+								if (e) e.indeterminate = cased === 'some';
+							}}
+							checked={cased === 'all'}
+							onChange={(e) => change(withCase(want, e.target.checked))}
+						/>
 						Match upper and lower case as typed
 					</label>
 				)}
-				{longer && <Slider label="At least" value={want.n} min={lengths(want)[0]} max={lengths(want)[1]} onChange={(n) => change({ n })} />}
+				{'n' in want && <Slider label="At least" value={want.n} min={lengths(want)[0]} max={lengths(want)[1]} reset={suggested(want)} onChange={(n) => change({ ...want, n })} />}
 			</fieldset>
 		</Panel>
 	);

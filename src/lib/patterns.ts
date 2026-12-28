@@ -17,13 +17,22 @@ export type Want =
 	 */
 	| { kind: 'exact'; start: string; end: string; matchCase: boolean; anywhere?: boolean }
 	/** 00 bytes, anywhere */
-	| { kind: 'bytes'; n: number };
+	| { kind: 'bytes'; n: number }
+	/** one of these, whichever */
+	| { kind: 'any'; wants: Typed[] };
 
-export type Kind = Want['kind'];
+/** what can be typed, one at a time */
+export type Typed = Exclude<Want, { kind: 'bytes' | 'any' }>;
 type Exact = Extract<Want, { kind: 'exact' }>;
 
-/** the lengths to pick from */
-export const lengths = (w: Want): [min: number, max: number] => (w.kind === 'run' ? [2, w.at === 'both' ? 10 : 16] : w.kind === 'zeros' ? [1, 16] : [1, 14]);
+/** the lengths to pick from: up to far more than anyone can find, to see how long that takes */
+export const lengths = (w: Want): [min: number, max: number] => (w.kind === 'run' ? [2, w.at === 'both' ? 14 : 20] : w.kind === 'zeros' ? [1, 24] : [1, 18]);
+
+/** a length to start with: seconds for a GPU, a minute at most */
+export const suggested = (w: Want) => (w.kind === 'zeros' ? 6 : w.kind === 'run' ? (w.at === 'both' ? 4 : 8) : w.kind === 'bytes' ? 5 : 4);
+
+/** how many can be looked for at once */
+export const MOST = 16;
 
 const range = (from: number, to: number) => Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
 const reverse = (s: string) => [...s].reverse().join('');
@@ -33,6 +42,9 @@ const pairs = (s: string) => s.match(/../g) ?? [];
 const template = ({ start, end }: { start: string; end: string }) => start.padEnd(40 - end.length, '?') + end;
 /** for each place that it can be at */
 const templates = (w: Exact) => (w.anywhere ? range(0, 41 - w.start.length).map((i) => template({ start: '?'.repeat(i) + w.start, end: '' })) : [template(w)]);
+
+/** the same for all that can be typed */
+const placesOf = (w: Typed) => (w.kind === 'exact' ? templates(w) : [sketch(w).replaceAll('·', '?')]);
 
 /** pairs of places that have to have the same digit: where each letter past f is, and is next */
 function linksOf(template: string) {
@@ -90,6 +102,17 @@ function chance(templates: string[], matchCase: boolean): number {
 	return odds;
 }
 
+/** whether all that match `b` match `a` too: `dead*` has `dead1*` in it, `xxxx*` has `0000*` */
+function covers(a: Typed, b: Typed): boolean {
+	const cased = a.kind === 'exact' && a.matchCase;
+	if (cased && !(b.kind === 'exact' && b.matchCase)) return false;
+	// (one that's anywhere: where it is doesn't matter if the other is too, and in the middle no other has it)
+	const places = placesOf(b);
+	const there = places[places.length >> 1];
+	const odds = chance([there], cased) * (1 - 1e-9);
+	return placesOf(a).some((t) => [...t].every((c, i) => c === '?' || there[i] !== '?') && chance([t, there], cased) >= odds);
+}
+
 /** how much of it an address (40 lowercase digits) has: at least `n` is a match, or 1 if exact */
 export function scoreOf(w: Want, address: string): number {
 	switch (w.kind) {
@@ -108,7 +131,18 @@ export function scoreOf(w: Want, address: string): number {
 			return pairs(address).filter((x) => x === '00').length;
 		case 'exact':
 			return Number(templates(w).some((t) => fits(t, address, w.matchCase)));
+		case 'any':
+			return Number(w.wants.some((x) => isMatch(x, address)));
 	}
+}
+
+export const isMatch = (w: Want, address: string) => scoreOf(w, address) >= ('n' in w ? w.n : 1);
+
+/** what a match has: as long as it is, and only those of several that it is */
+export function found(w: Want, address: string): Want {
+	if (w.kind !== 'any') return 'n' in w ? { ...w, n: scoreOf(w, address) } : w;
+	const wants = w.wants.filter((x) => isMatch(x, address)).map((x) => found(x, address) as Typed);
+	return wants.length === 1 ? wants[0] : { kind: 'any', wants };
 }
 
 /** the chance that an address matches */
@@ -136,6 +170,12 @@ export function oddsOf(w: Want): number {
 			const again = Math.max(0, ...range(1, n).map((i) => chance([w.start.padEnd(n + i, '?'), w.start.padStart(n + i, '?')], w.matchCase))) / once;
 			return -Math.expm1(Math.log1p(-once) + (40 - n) * Math.log1p(-once * (1 - again)));
 		}
+		case 'any': {
+			// one that another has in it adds nothing, and the others are as good as independent
+			const wants = w.wants.map((x) => [x, oddsOf(x)] as const).sort((a, b) => b[1] - a[1]);
+			const own = wants.filter(([x], i) => !wants.slice(0, i).some(([a]) => covers(a, x)));
+			return -Math.expm1(own.reduce((sum, [, odds]) => sum + Math.log1p(-odds), 0));
+		}
 	}
 }
 
@@ -152,6 +192,8 @@ export function matched(w: Want, address: string): Set<number> {
 			return new Set(pairs(address).flatMap((x, i) => (x === '00' ? [2 * i, 2 * i + 1] : [])));
 		case 'exact':
 			return new Set(templates(w).filter((t) => fits(t, address, w.matchCase)).flatMap((t) => [...t].flatMap((c, i) => (c === '?' ? [] : [i]))));
+		case 'any':
+			return new Set(w.wants.filter((x) => isMatch(x, address)).flatMap((x) => [...matched(x, address)]));
 	}
 }
 
@@ -174,6 +216,8 @@ export function describe(w: Want): string {
 			if (/^#{40}$/.test(template(w))) return 'digits only (0-9)';
 			if (/^@{40}$/.test(template(w))) return 'letters only (a-f)';
 			return `0x${patternText(w)}`;
+		case 'any':
+			return w.wants.map(describe).join(', or ');
 	}
 }
 
@@ -181,7 +225,7 @@ export function describe(w: Want): string {
 const LETTERS = 'ghijklmnopqrstuvwxyz';
 const letters = (n: number) => LETTERS.slice(-n);
 
-/** what a match looks like, 40 characters: `·` is any digit */
+/** what a match looks like, 40 characters: `·` is any digit. Of several, the first */
 export function sketch(w: Want): string {
 	switch (w.kind) {
 		case 'zeros':
@@ -204,22 +248,55 @@ export function sketch(w: Want): string {
 			const t = w.anywhere ? template({ start: w.start.padStart(n > 20 ? (40 + n) >> 1 : 20, '?'), end: '' }) : template(w);
 			return (w.matchCase ? t : t.toLowerCase()).replaceAll('?', '·');
 		}
+		case 'any':
+			return sketch(w.wants[0]);
 	}
 }
 
 /** a pattern as you'd type it (nothing for zero bytes, which can be anywhere) */
-export function patternText(w: Want) {
+export function patternText(w: Want): string {
 	if (w.kind === 'bytes') return '';
+	if (w.kind === 'any') return w.wants.map(patternText).join(', ');
 	if (w.kind === 'exact' && w.anywhere) return `*${shorten(w.matchCase ? w.start : w.start.toLowerCase())}*`;
 	return shorten(sketch(w).replace(/·{4,}/, '*').replaceAll('·', '?'));
 }
 
+const parts = (w: Want) => (w.kind === 'any' ? w.wants : [w]);
+const hasLetters = (w: Want): w is Exact => w.kind === 'exact' && /[a-f]/i.test(w.start + w.end);
+/** in how many of those with letters upper and lower case matter: all, some or none; or there are no letters */
+export function caseOf(w: Want): 'all' | 'some' | 'none' | undefined {
+	const cased = parts(w).filter(hasLetters);
+	const n = cased.filter((x) => x.matchCase).length;
+	return !cased.length ? undefined : n === cased.length ? 'all' : n ? 'some' : 'none';
+}
+/** if they do, although the text doesn't say so by having both */
+export const hasFlag = (w: Want) => parts(w).some((x) => hasLetters(x) && x.matchCase && !isMixed(x.start + x.end));
+export function withCase<T extends Want>(w: T, matchCase: boolean): T {
+	if (w.kind === 'any') return { ...w, wants: w.wants.map((x) => withCase(x, matchCase)) };
+	return hasLetters(w) ? { ...w, matchCase } : w;
+}
+const isMixed = (digits: string) => /[a-f]/.test(digits) && /[A-F]/.test(digits);
+
+/** the patterns that are typed: one, or a few with commas between them, for any of those */
+export function parsePattern(text: string): { want: Want } | { error: string } {
+	const texts = text.split(',').filter((x) => x.trim());
+	if (texts.length < 2) return parseOne(texts[0] ?? '');
+	if (texts.length > MOST) return { error: `${MOST} patterns at most: these are ${texts.length}` };
+	const wants: Typed[] = [];
+	for (const x of texts) {
+		const parsed = parseOne(x);
+		if ('error' in parsed) return { error: `${x.trim()}: ${parsed.error}` };
+		wants.push(parsed.want);
+	}
+	return { want: { kind: 'any', wants } };
+}
+
 /**
- * the pattern that's typed: `*` is the rest (so is `…` or `...`, as in a shortened address), `?` any digit, `#` 0-9,
+ * a pattern that's typed: `*` is the rest (so is `…` or `...`, as in a shortened address), `?` any digit, `#` 0-9,
  * `@` a-f, hex is itself, and a letter past f any digit but always the same; `{8}` after one of them is 8 of it. With a
  * `*` on both sides it's anywhere. One of the other kinds if it is one (those can get longer), else exact
  */
-export function parsePattern(text: string): { want: Want } | { error: string } {
+function parseOne(text: string): { want: Typed } | { error: string } {
 	const parts = text
 		.replace(/\s/g, '')
 		.replace(/^0x/i, '')
@@ -235,7 +312,7 @@ export function parsePattern(text: string): { want: Want } | { error: string } {
 	if (odd) return { error: `${odd[0]} isn't a digit, a letter, #, @ or ?` };
 	if (digits.length > 40) return { error: `An address has 40 digits: this is ${digits.length}` };
 	if (!digits.replaceAll('?', '')) return { error: 'Type the digits to look for' };
-	const sized = (want: Want & { n: number }) => (want.n > lengths(want)[1] ? { error: `That's too long to ever find: ${lengths(want)[1]} at most` } : { want });
+	const sized = (want: Typed & { n: number }) => (want.n > lengths(want)[1] ? { error: `That's too long to ever find: ${lengths(want)[1]} at most` } : { want });
 	if (!anywhere && !end && /^0+$/.test(start)) return sized({ kind: 'zeros', n: start.length });
 	if (!anywhere && /^[g-z]+$/.test(digits)) {
 		if (digits.length === 1) return { error: 'A letter once is just any digit' };
@@ -245,7 +322,7 @@ export function parsePattern(text: string): { want: Want } | { error: string } {
 			if (start === reverse(end)) return sized({ kind: 'ends', mirror: true, n: start.length });
 		}
 	}
-	const want: Want = { kind: 'exact', start, end, matchCase: /[a-f]/.test(digits) && /[A-F]/.test(digits), ...(anywhere && { anywhere }) };
+	const want: Typed = { kind: 'exact', start, end, matchCase: isMixed(digits), ...(anywhere && { anywhere }) };
 	return oddsOf(want) === 1 ? { error: 'A letter once is just any digit' } : { want };
 }
 
@@ -276,7 +353,13 @@ export function planOf(w: Want): Plan {
 		case 'ends':
 			if (w.mirror) return { key: 'mirror', words: ['w0', 'w4'], test: '((bswap(w0) ^ nibswap(w4)) & q0) == 0u', q: [top(w.n)], strict: w.n <= 8 };
 			if (w.n <= 8) return { key: 'ends', words: ['w0', 'w4'], test: '(((bswap(w0) >> q0) ^ bswap(w4)) & q1) == 0u', q: [32 - 4 * w.n, bottom(w.n)], strict: true };
-			return { key: 'ends-long', words: ['w0', 'w3', 'w4'], test: '(bswap(w0) ^ ((bswap(w3) << q0) | (bswap(w4) >> q1))) == 0u', q: [4 * (16 - w.n), 4 * (w.n - 8)], strict: false };
+			// the first 8, and those that they're the same as
+			if (w.n === 16) return { key: 'ends-16', words: ['w0', 'w3'], test: '(w0 ^ w3) == 0u', q: [], strict: false };
+			{
+				const at = 40 - w.n;
+				const [a, b] = [at >> 3, (at >> 3) + 1].map((k) => `w${k}`);
+				return { key: `ends-${a}`, words: ['w0', a, b], test: `(bswap(w0) ^ ((bswap(${a}) << q0) | (bswap(${b}) >> q1))) == 0u`, q: [4 * (at % 8), 32 - 4 * (at % 8)], strict: false };
+			}
 		case 'bytes':
 			return {
 				key: 'bytes',
@@ -316,6 +399,12 @@ export function planOf(w: Want): Plan {
 			}
 			const test = `(${tests.join(' | ')}) == 0u`;
 			return { key: `exact ${test}`, words: [...new Set(words)], test, q: [...mask, ...value], strict: !w.matchCase };
+		}
+		case 'any': {
+			// (their constants go into the code: there are too many for q)
+			const plans = w.wants.map(planOf);
+			const test = plans.map((p) => `(${p.test.replace(/\bq(\d+)\b/g, (_, i) => hex(p.q[i]))})`).join(' | ');
+			return { key: `any ${test}`, words: [...new Set(plans.flatMap((p) => p.words))], test, q: [], strict: plans.every((p) => p.strict) };
 		}
 	}
 }
@@ -408,8 +497,10 @@ export function testOf(w: Want): (digest: Uint32Array) => boolean {
 			// (in reverse: the last word as it is, each byte's digits swapped)
 			if (w.mirror) return (d) => ((swap32(d[3]) ^ (((d[7] & 0x0f0f0f0f) << 4) | ((d[7] >>> 4) & 0x0f0f0f0f))) & mask) === 0;
 			if (w.n <= 8) return (d) => ((swap32(d[3]) ^ (swap32(d[7]) << shift)) & mask) === 0;
-			const [left, right] = [4 * (16 - w.n), 4 * (w.n - 8)];
-			return (d) => (swap32(d[3]) ^ ((swap32(d[6]) << left) | (swap32(d[7]) >>> right))) === 0;
+			if (w.n === 16) return (d) => d[3] === d[6];
+			const at = 40 - w.n;
+			const [k, left, right] = [3 + (at >> 3), 4 * (at % 8), 32 - 4 * (at % 8)];
+			return (d) => (swap32(d[3]) ^ ((swap32(d[k]) << left) | (swap32(d[k + 1]) >>> right))) === 0;
 		}
 		case 'bytes':
 			return (d) => {
@@ -441,6 +532,10 @@ export function testOf(w: Want): (digest: Uint32Array) => boolean {
 				for (const [a, x, b, y] of links) if (((d[a + 3] >>> x) ^ (d[b + 3] >>> y)) & 15) return false;
 				return true;
 			};
+		}
+		case 'any': {
+			const tests = w.wants.map(testOf);
+			return (d) => tests.some((is) => is(d));
 		}
 	}
 }

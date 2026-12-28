@@ -7,17 +7,18 @@ import { type KeccakExports, miner } from '../src/lib/cpu';
 import { exported } from '../src/lib/exported';
 import { linkOf, readLink } from '../src/lib/link';
 import { paramsOf } from '../src/lib/gpu';
-import { lengths, matched, oddsOf, parsePattern, patternText, planOf, scoreOf, sketch, testOf, type Want } from '../src/lib/patterns';
+import { caseOf, found, isMatch, lengths, matched, MOST, oddsOf, parsePattern, patternText, planOf, scoreOf, sketch, suggested, testOf, type Typed, type Want, withCase } from '../src/lib/patterns';
 import { Search } from '../src/lib/search';
-import type { Settings } from '../src/lib/useSaved';
+import { rowOf, type Settings } from '../src/lib/useSaved';
 import { HELPERS, interleave, keccakSource, NONCE, type Plan, roundConstants, testParams, wordSource } from '../src/lib/shader';
 import { keccak256 as reference } from './reference';
 
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 const reverse = (s: string) => [...s].reverse().join('');
 const count = (n: number) => Array.from({ length: n }, (_, i) => i);
-const exact = (start: string, end = '', matchCase = false): Want => ({ kind: 'exact', start, end, matchCase });
-const anywhere = (start: string, matchCase = false): Want => ({ kind: 'exact', start, end: '', matchCase, anywhere: true });
+const exact = (start: string, end = '', matchCase = false): Typed => ({ kind: 'exact', start, end, matchCase });
+const any = (text: string): Want => (parsePattern(text) as { want: Want }).want;
+const anywhere = (start: string, matchCase = false): Typed => ({ kind: 'exact', start, end: '', matchCase, anywhere: true });
 
 /** WGSL's words and shifts, in JavaScript */
 const js = (s: string) => s.replace(/\b(0x[\da-f]+|\d+)u\b/g, '$1').replace(/>>/g, '>>>').replace(/\blet /g, 'const ').replace(/\bvar /g, 'let ');
@@ -51,9 +52,12 @@ return hits;`,
 
 /** an address's 5 little-endian words */
 const wordsOf = (address: string) => count(5).map((k) => new DataView(toBytes(address.slice(8 * k, 8 * k + 8)).buffer).getUint32(0, true));
+const compiled = new Map<string, (...args: number[][]) => boolean>();
 /** the GPU's test of an address */
 function onGpu(plan: Plan) {
-	const test = new Function('l', 'q', `${PRELUDE} const [e1,o1,e2,o2,e3,o3] = l, [${count(12).map((i) => `q${i}`)}] = q; ${js(wordSource(plan.words))} return ${js(plan.test)};`);
+	const key = `${plan.words} ${plan.test}`;
+	const test = compiled.get(key) ?? (new Function('l', 'q', `${PRELUDE} const [e1,o1,e2,o2,e3,o3] = l, [${count(12).map((i) => `q${i}`)}] = q; ${js(wordSource(plan.words))} return !!(${js(plan.test)});`) as never);
+	compiled.set(key, test);
 	return (address: string): boolean => {
 		const w = wordsOf(address);
 		return test([interleave(0, w[0]), interleave(w[1], w[2]), interleave(w[3], w[4])].flat(), count(12).map((i) => (plan.q[i] ?? 0) | 0));
@@ -117,7 +121,7 @@ test('the shader hashes like the reference', () => {
 			}
 		}
 	}
-});
+}, 60_000);
 
 // (in parts, to run at the same time)
 for (const [which, name] of ['CREATE2', 'locked CREATE3', 'open CREATE3'].entries()) for (const half of [1, 2]) test(`GPU and CPU find every match, no others, and as many as the odds say: ${name}, half ${half}`, () => {
@@ -132,6 +136,8 @@ for (const [which, name] of ['CREATE2', 'locked CREATE3', 'open CREATE3'].entrie
 		exact('#'), exact('', '@'), exact('@@#', '#@'), exact('1#?x????@', 'x#'), exact('######??#####?######', '???????'), exact('????????????????????????@#@'),
 		anywhere('7'), anywhere('a7'), anywhere('00'), anywhere('c0F'), anywhere('abab'), anywhere('xxx'), anywhere('xyxy'), anywhere('0xx0'), anywhere('a??b'), anywhere(`e${'?'.repeat(20)}e`), anywhere(`x${'?'.repeat(37)}x`), anywhere(`1${'?'.repeat(38)}2`),
 		anywhere('#'.repeat(9)), anywhere('@@@@@'), anywhere('#@#@#@#@'), anywhere('5#@?f'), anywhere('@x??x#'),
+		any('dead*, a*, *b'), any('0{2}*, *11, *c0f*'), any('ab*, abc*, *ab*, *7'), any('xx*, *yy, 0*0, 12*21'), any('xyz*xyz, xyz*zyx, #{12}*, *@@@@@*'), any('aB*, *Cd, *eF*, 12*'),
+		any('00*,11*,22*,33*,44*,55*,66*,77*,*88*,*99*,*aa,*bb,x*x,ab??cd*,*#@#@#@*,1x*x'),
 	] as Want[];
 	for (const want of wants.filter((_, i) => i % 2 === half - 1)) {
 		const target = targets()[which];
@@ -139,32 +145,39 @@ for (const [which, name] of ['CREATE2', 'locked CREATE3', 'open CREATE3'].entrie
 		const N = target.call === 'create2' ? 20000 : 5000;
 		const address = (i: number) => addressOf(target, s.salt(i, 7));
 		// (the same first and last 2 digits: also when there's no longer one)
-		const matches = count(N).filter((i) => (want.kind === 'ends' && !want.mirror ? address(i).slice(0, want.n) === address(i).slice(-want.n) : scoreOf(want, address(i)) >= ('n' in want ? want.n : 1)));
+		const is = (want: Want, address: string): boolean => (want.kind === 'any' ? want.wants.some((x) => is(x, address)) : want.kind === 'ends' && !want.mirror ? address.slice(0, want.n) === address.slice(-want.n) : isMatch(want, address));
+		const matches = count(N).filter((i) => is(want, address(i)));
 		const plan = planOf(want);
-		expect(shader(plan, s.message(7))(0, N)).toEqual(matches);
-		expect(cpu({ message: s.message(7), nonce: 0, count: N, want })).toEqual(matches);
+		// (upper and lower case is only looked at afterwards)
+		const hits = plan.strict ? matches : count(N).filter((i) => is(withCase(want, false), address(i)));
+		expect(shader(plan, s.message(7))(0, N)).toEqual(hits);
+		expect(cpu({ message: s.message(7), nonce: 0, count: N, want })).toEqual(hits);
 		const mean = N * oddsOf(want);
 		expect(Math.abs(matches.length - mean)).toBeLessThan(5 * Math.sqrt(mean) + 1);
 	}
 }, 60_000);
 
 test('long patterns: matches pass, near misses fail', () => {
-	const run = (want: Want, address: string) => {
-		const gpu = onGpu(planOf(want))(address);
-		expect(onCpu(want)(address)).toBe(gpu);
-		return gpu;
+	/** both, which have to agree */
+	const testsOf = (want: Want) => {
+		const [gpu, cpu] = [onGpu(planOf(want)), onCpu(want)];
+		return (address: string) => {
+			const is = gpu(address);
+			expect(cpu(address)).toBe(is);
+			return is;
+		};
 	};
 	for (let i = 0; i < 100; i++) {
-		for (let n = 4; n <= 16; n++) {
+		for (let n = 4; n <= 24; n++) {
 			const r = toHex(random(20));
-			const cases: [Want, string][] = [
+			const cases: [Typed, string][] = [
 				[{ kind: 'zeros', n }, '0'.repeat(n) + r.slice(n)],
 				[{ kind: 'run', at: 'start', n }, r[0].repeat(n) + r.slice(n)],
 				[{ kind: 'run', at: 'end', n }, r.slice(n) + r[0].repeat(n)],
 				[{ kind: 'run', at: 'both', n }, r[0].repeat(n) + r.slice(0, 40 - 2 * n) + r[0].repeat(n)],
 				[{ kind: 'ends', mirror: false, n }, r.slice(0, 40 - n) + r.slice(0, n)],
 				[{ kind: 'ends', mirror: true, n }, r.slice(0, 40 - n) + reverse(r.slice(0, n))],
-				[exact(r.slice(0, n), r.slice(-n)), r],
+				...(n > 20 ? [] : [[exact(r.slice(0, n), r.slice(-n)), r] as [Typed, string]]),
 				[exact(checksum(r).slice(0, n), '', true), r],
 			];
 			for (const [want, address] of cases) {
@@ -172,16 +185,23 @@ test('long patterns: matches pass, near misses fail', () => {
 				expect(sketch(want)).toHaveLength(40);
 				const least = 'n' in want ? want.n : 1;
 				expect(scoreOf(want, address)).toBeGreaterThanOrEqual(least);
-				expect(run(want, address)).toBe(true);
+				const run = testsOf(want);
+				expect(run(address)).toBe(true);
 				expect(matched(want, address).size).toBe(want.kind === 'ends' || ('at' in want && want.at === 'both') || ('end' in want && want.end) ? 2 * n : n);
 				// other first and last digits, that aren't each other's either
 				const miss = (parseInt(address[0], 16) ^ 5).toString(16) + address.slice(1, -1) + (parseInt(address[39], 16) ^ 3).toString(16);
 				expect(scoreOf(want, miss)).toBeLessThan(least);
-				expect(run(want, miss)).toBe(false);
+				expect(run(miss)).toBe(false);
+				// the same among others, which don't match
+				const [first, last] = [(parseInt(address[0], 16) ^ 10).toString(16), (parseInt(address[39], 16) ^ 12).toString(16)];
+				const others: Want = { kind: 'any', wants: [exact(first), want, exact('', last)] };
+				const any = testsOf(others);
+				expect([any(address), isMatch(others, address), any(miss), found(others, address)]).toEqual([true, true, false, found(want, address)]);
+				expect([any(first + address.slice(1)), any(address.slice(0, -1) + last)]).toEqual([true, true]);
 			}
 		}
 	}
-});
+}, 60_000);
 
 test('0-9 and a-f, all the way', () => {
 	const pick = (from: string) => from[random(1)[0] % from.length];
@@ -275,14 +295,48 @@ test('typed patterns', () => {
 	is('*0{6}*', anywhere('000000'));
 	is('*xx*', anywhere('xx'));
 	is('*1?@#*', anywhere('1?@#'));
-	for (const text of ['', '0x', '*', '????', 'x', '*x', 'xy', 'xy*', 'x?y*z', '1*2*3', 'dead!', '0'.repeat(41), '0'.repeat(20), 'x'.repeat(20), '#{41}', '#{', '{4}', '#{4', '#{100}', '?{4}', '#*#*#', '**', '*x*', '*?*', '*a*b', 'a*b*', '*a*b*', `*${'a'.repeat(41)}*`]) expect([text, 'error' in parsePattern(text)]).toEqual([text, true]);
+	const several = (text: string, ...wants: Typed[]) => is(text, { kind: 'any', wants });
+	several('dead*, beef*, *c0ffee*', exact('dead'), exact('beef'), anywhere('c0ffee'));
+	several('0xdead*,0x*BEEF*,,', exact('dead'), anywhere('BEEF'));
+	several('00*,xx*,xy*yx,dEaD*', { kind: 'zeros', n: 2 }, { kind: 'run', at: 'start', n: 2 }, { kind: 'ends', mirror: true, n: 2 }, exact('dEaD', '', true));
+	is('dead*,', exact('dead'));
+	is(' , 0000*', { kind: 'zeros', n: 4 });
+	is('0{24}', { kind: 'zeros', n: 24 });
+	expect(parsePattern('dead*, be!f')).toEqual({ error: "be!f: ! isn't a digit, a letter, #, @ or ?" });
+	expect(parsePattern(Array(MOST).fill('dead*').join())).toHaveProperty('want');
+	for (const text of [',', ' , ,', 'dead*, x', 'dead*, 1*2*3', Array(MOST + 1).fill('dead*').join(), '', '0x', '*', '????', 'x', '*x', 'xy', 'xy*', 'x?y*z', '1*2*3', 'dead!', '0'.repeat(41), '0'.repeat(25), 'x'.repeat(21), 'x{15}*x{15}', '#{41}', '#{', '{4}', '#{4', '#{100}', '?{4}', '#*#*#', '**', '*x*', '*?*', '*a*b', 'a*b*', '*a*b*', `*${'a'.repeat(41)}*`]) expect([text, 'error' in parsePattern(text)]).toEqual([text, true]);
 	// what's shown for a pattern is what to type for it
 	for (const n of [2, 4, 8, 10])
 		for (const want of [
 			{ kind: 'zeros', n }, { kind: 'run', at: 'start', n }, { kind: 'run', at: 'end', n }, { kind: 'run', at: 'both', n },
-			{ kind: 'ends', mirror: false, n }, { kind: 'ends', mirror: true, n }, exact('dead', 'beef'), exact('1?2', ''), exact('', '1???3'), exact('xyxy', 'a?x'), exact('#@1', '@'), exact('#'.repeat(40)), exact('@'.repeat(12), '#'.repeat(9)), anywhere('c0ffee'), anywhere('dEaD', true), anywhere('#'.repeat(12)), anywhere('x??x'),
+			{ kind: 'ends', mirror: false, n }, { kind: 'ends', mirror: true, n }, exact('dead', 'beef'), exact('1?2', ''), exact('', '1???3'), exact('xyxy', 'a?x'), exact('#@1', '@'), exact('#'.repeat(40)), exact('@'.repeat(12), '#'.repeat(9)), anywhere('c0ffee'), anywhere('dEaD', true), anywhere('#'.repeat(12)), anywhere('x??x'), any('dead*, *beef, *c0fFee*, 0000*, x*x'),
 		] as Want[])
 			is(patternText(want), want);
+});
+
+test('several at once: the odds, which one it was, and upper and lower case', () => {
+	const odds = (text: string) => oddsOf(any(text));
+	// what another one has in it adds nothing
+	for (const [text, same] of [['dead*, dead1*', 'dead*'], ['dead1*, dead*, DEAD*', 'dead*'], ['*dead*, dead*, *dead, 12*dead', '*dead*'], ['*c0ff*, *c0ffee*', '*c0ff*'], ['0000*, xxxx*, x??x*', 'x??x*'], ['dEaD*, dead*', 'dead*'], ['#{4}*, 1234*', '#{4}*'], ['????1*, 12??1*', '????1*']]) expect([text, odds(text) / odds(same)]).toEqual([text, expect.closeTo(1, 9)]);
+	expect(odds('dead*, dEaD*') / odds('dead*')).toBeCloseTo(1, 9);
+	// the others add up
+	expect(odds('dead*, beef*, *f00d') * 16 ** 4).toBeCloseTo(3, 3);
+	expect(odds('dead*, *dead*') * 16 ** 4).toBeCloseTo(37, 1);
+	expect(odds('dEaD*, 1234*') * 16 ** 4).toBeCloseTo(1 + 1 / 16, 3);
+	expect(odds('dead*, dead1*, dea*') * 16 ** 3).toBeCloseTo(1, 9);
+	const address = 'deadbeef3f3e94c9b9a09f33669435e7ef1beaed';
+	const want = any('beef*, dea*, 00*, *aed, *f3f3*, 1*1');
+	expect(found(want, address)).toEqual({ kind: 'any', wants: [exact('dea'), exact('', 'aed'), anywhere('f3f3')] });
+	expect([...matched(want, address)].toSorted((a, b) => a - b)).toEqual([0, 1, 2, 7, 8, 9, 10, 37, 38, 39]);
+	expect(found(any('beef*, 0*'), `000${address.slice(3)}`)).toEqual({ kind: 'zeros', n: 3 });
+	expect(['dEaD*, beef*', 'dead*, beef*', 'dEaD*, bEEf*', '12*, xx*', '12*, dEaD*'].map((x) => caseOf(any(x)))).toEqual(['some', 'none', 'all', undefined, 'all']);
+	expect(patternText(withCase(any('DEAD*, 12*, *Beef'), true))).toBe('DEAD*, 12*, *Beef');
+	expect(patternText(withCase(any('DEAD*, 12*, *Beef'), false))).toBe('dead*, 12*, *beef');
+	for (const want of [{ kind: 'zeros', n: 1 }, { kind: 'run', at: 'both', n: 2 }, { kind: 'ends', mirror: true, n: 1 }, { kind: 'bytes', n: 1 }] as Extract<Want, { n: number }>[]) {
+		expect(suggested(want)).toBeWithin(...lengths(want));
+		// (what's suggested takes a slow GPU a minute at most)
+		expect(1 / oddsOf({ ...want, n: suggested(want) })).toBeLessThan(2 ** 30);
+	}
 });
 
 test('a search raises the bar at every match, or stops after some', async () => {
@@ -325,13 +379,14 @@ test('links: what one has is what was searched for, and nothing else changes', (
 			zeros: { kind: 'zeros', n: 3 }, run: { kind: 'run', at: 'start', n: 3 }, ends: { kind: 'ends', mirror: false, n: 3 }, bytes: { kind: 'bytes', n: 3 },
 			exact: { kind: 'exact', start: '123', end: '', matchCase: false },
 		};
-		return { call: 'create2', locked: true, sender: a, deployer: b, given: 'code', code: '0x6001', args: '', hash: '', prefix: '', after: 'stop', limit: 7, gentle: true, speeds: { x: 1 }, ...more, kind: want.kind, wants: { ...wants, [want.kind]: want } };
+		return { call: 'create2', locked: true, sender: a, deployer: b, given: 'code', code: '0x6001', args: '', hash: '', prefix: '', after: 'stop', limit: 7, gentle: true, speeds: { x: 1 }, ...more, kind: rowOf(want), wants: { ...wants, [rowOf(want)]: want } };
 	};
 	const codeHash = toHex(keccak256(toBytes('6001')));
 	const link = (s: Settings) => linkOf(s, s.code === '0x6001' ? codeHash : undefined);
 	const wants: Want[] = [
 		{ kind: 'zeros', n: 8 }, { kind: 'run', at: 'both', n: 4 }, { kind: 'ends', mirror: true, n: 4 }, { kind: 'bytes', n: 5 },
 		exact('dead', 'beef'), exact('dEaD', '', true), exact('DEAD', '', true), exact('#'.repeat(40)), exact('1?2', '@#x?x'), anywhere('c0ffee'), anywhere('C0FFEE', true), anywhere('@'.repeat(12)),
+		any('dead*, *beef, *c0ffee*'), any('dEaD*, beef*, 0000*'), withCase(any('DEAD*, bEEF*, 12*'), true),
 	];
 	const setups: Partial<Settings>[] = [{}, { prefix: a }, { given: 'hash', hash: `0x${'ab'.repeat(32)}` }, { given: 'hash', hash: '0xnope' }, { given: 'hash' }, { deployer: '' }, { deployer: 'a b&c=d#e' }, { code: '0x600' }, { call: 'create3' }, { call: 'create3', locked: false }, { call: 'create3', sender: '' }];
 	const theirs = settings({ deployer: a, sender: b, code: '0x6002', prefix: '0x99', limit: 2, gentle: false }, { kind: 'zeros', n: 1 });
@@ -356,6 +411,7 @@ test('links: what one has is what was searched for, and nothing else changes', (
 	expect(link(settings({ call: 'create3' }, anywhere('c0ffee')))).toBe(`#p=*c0ffee*&create3=${a}`);
 	expect(link(settings({ call: 'create3', locked: false }, exact('dEaD', '', true)))).toBe('#p=dEaD*&create3=anyone');
 	expect(link(settings({ call: 'create3', locked: false }, exact('DEAD', '', true)))).toBe('#p=DEAD*&case=1&create3=anyone');
+	expect(link(settings({ call: 'create3', locked: false }, any('dead*, beef*, *c0ffee*')))).toBe('#p=dead*,beef*,*c0ffee*&create3=anyone');
 	expect(link(settings({}, exact('dead', 'beef')))).toBe(`#p=dead*beef&create2=${b}&hash=0x${codeHash}`);
 	// other links, and broken ones: an entry that's wrong is shown, what isn't one does nothing
 	for (const [text, patch, typed] of [['', {}], ['#', {}], ['#hello', {}], ['#p=1*2*3', {}, '1*2*3'], ['#bytes=99', {}], ['#bytes=x', {}], ['#p=%zz', {}, '%zz'], ['#create3=anyone', { call: 'create3', locked: false }], ['#create3=', { call: 'create3', locked: true, sender: '' }]] as [string, object, string?][])

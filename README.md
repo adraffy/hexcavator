@@ -15,6 +15,7 @@ It tries salts until the address has the pattern you want. Nothing leaves the br
 | `*c0ffee*` | these digits, anywhere: 35 times as likely as at the start for 6 of them |
 | `12??56*`, `dead*xxxx`, `xyxyxy*` | `?` is any digit, `g`-`z` are any digit too, but the same letter is the same digit each time |
 | `####*`, `@@@@*`, `#{40}` | `#` is 0-9, `@` is a-f; `{40}` is 40 of it, so that's an address without letters (1 in 146 million) |
+| `dead*, beef*, *c0ffee*` | any of these, up to 16: the chances add up |
 | zero bytes | the most `00` bytes, wherever they are |
 
 A length is the least: 8 zeros is 8 or more. After a match it looks for a longer one until you pause, or stops after as many as you say. What was found stays in the browser, and can be exported as JSON.

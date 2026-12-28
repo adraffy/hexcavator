@@ -58,7 +58,7 @@ export function Option({ label, children }: { label: string; children: ReactNode
 	);
 }
 
-/** a labeled range, its value on the right; double click: back to `reset` */
+/** a labeled range, its value on the right; double click: back to `reset`, which has a tick */
 export function Slider({
 	label,
 	value,
@@ -81,17 +81,21 @@ export function Slider({
 	return (
 		<label className="grid grid-cols-[5.5rem_1fr_2.75rem] items-center gap-2 text-sm">
 			<span className="text-muted-foreground">{label}</span>
-			<input
-				type="range"
-				min={min}
-				max={max}
-				step={step}
-				value={value}
-				onChange={(e) => onChange(Number(e.target.value))}
-				onDoubleClick={() => reset !== undefined && onChange(reset)}
-				title={reset !== undefined ? 'Double click to reset' : undefined}
-				className="w-full accent-blue-600 dark:accent-ens-blue"
-			/>
+			<span className="relative flex">
+				<input
+					type="range"
+					min={min}
+					max={max}
+					step={step}
+					value={value}
+					onChange={(e) => onChange(Number(e.target.value))}
+					onDoubleClick={() => reset !== undefined && onChange(reset)}
+					title={reset !== undefined ? `Double click for ${format(reset)}` : undefined}
+					className="w-full accent-blue-600 dark:accent-ens-blue"
+				/>
+				{/* (the middle of the thumb, 1rem wide, goes from half of that to as much before the end) */}
+				{reset !== undefined && <span aria-hidden="true" className="pointer-events-none absolute top-full h-1.5 w-0.5 -translate-x-1/2 rounded-full bg-muted-foreground" style={{ left: `calc(0.5rem + (100% - 1rem) * ${(reset - min) / (max - min)})` }} />}
+			</span>
 			<span className="text-right font-mono text-xs tabular-nums">{format(value)}</span>
 		</label>
 	);

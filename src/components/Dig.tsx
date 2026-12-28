@@ -1,5 +1,6 @@
 // The search: what it's looking for or the best it has, how it's going, the button, and how to go about it.
 
+import { useEffect, useMemo, useState } from 'react';
 import { InfinityIcon, MapPinIcon, PauseIcon, PlayIcon } from 'lucide-react';
 import { Choice } from '@/components/Choice';
 import { Digits } from '@/components/Digits';
@@ -28,6 +29,19 @@ const WEEK = 7 * 86400;
 
 /** the one button that matters */
 const BIG = 'order-1 h-12 w-full md:w-44 gap-2.5 rounded-xl text-lg font-semibold md:order-2 [&_svg]:size-5.5!';
+
+/** what's looked for, 40 characters: of several, one after another */
+function useSketch(want: Want) {
+	const sketches = want.kind === 'any' ? want.wants.map(sketch) : [sketch(want)];
+	const [turn, setTurn] = useState(0);
+	const several = sketches.length > 1;
+	useEffect(() => {
+		if (!several || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		const id = setInterval(() => setTurn((x) => x + 1), 2000);
+		return () => clearInterval(id);
+	}, [several]);
+	return sketches[turn % sketches.length];
+}
 
 export function Dig({
 	settings: s,
@@ -65,11 +79,12 @@ export function Dig({
 }) {
 	const now = search && !search.done ? search.want : want;
 	const paused = search && !search.done && !running && search.tries > 0;
-	const odds = oddsOf(now);
+	const odds = useMemo(() => oddsOf(now), [now]);
 	const rate = speed ?? lastSpeed;
 	const seconds = rate ? 1 / odds / rate : 0;
 	const longer = 'n' in want;
-	const shown = best ? best.address : sketch(want);
+	const looks = useSketch(want);
+	const shown = best ? best.address : looks;
 	return (
 		<Panel title="Address" icon={<MapPinIcon />} tone={best ? 'norm' : 'request'}>
 			<div className="grid gap-4 border-inherit px-3 pb-4 sm:px-5">

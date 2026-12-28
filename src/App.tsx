@@ -50,7 +50,7 @@ export function App() {
 	const blocked = !!wrong || (typed !== undefined && 'error' in parsePattern(typed));
 
 	// ---- the search
-	const limit = settings.after === 'stop' || want.kind === 'exact' ? settings.limit || 1 : undefined;
+	const limit = settings.after === 'stop' || !('n' in want) ? settings.limit || 1 : undefined;
 	const key = JSON.stringify([create3 ? sender.hex : [deployer.hex, contract.hex, prefix.hex], want, limit]);
 	const search = current?.key === key ? current.search : undefined;
 	/** the last one of this search */

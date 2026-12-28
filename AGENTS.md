@@ -28,6 +28,7 @@ Guidance for coding agents working on this repo.
 - **Bun only**: `bun run dev`, `bun run test`, `bun run lint`, `bun run build`. Before finishing a change the last three must be clean, and check it in the browser: the tests can't run WebGPU. Most of the tests' time is the brute force, one test per kind of salt: run those next to each other with `-t`.
 - **A pattern is in four places** in `patterns.ts`: `scoreOf` (the truth), `planOf`, `testOf` and `oddsOf`. The tests hold them together: add new ones to the brute force list there.
 - **A word anywhere** (`*c0ffee*`) is `exact` with `anywhere`: `anywherePlan` tests every place at once, from words with all digits in order (`WORDS` in `shader.ts`). Its odds are an estimate, as places overlap.
+- **Several at once** (`dead*, beef*`) are `any`, of anything that can be typed: their plans' tests or'ed together, with `q` written into the code. In the settings they're what Custom has (`rowOf`).
 - **A plan's test is WGSL that is also JavaScript** once `u` suffixes and `let` are gone, for the tests. `strict` says that it's all of the pattern: then a match that fails on the CPU is an error, not something to skip.
 - **The first message's length says what's searched** (`layoutOf`): 85 bytes for CREATE2, 64 or 32 for CREATE3 (locked or not), whose other two hashes are chained in the shader and in `cpu.ts`. The tests run all three.
 - **No plain CREATE**: it was tried and taken out. Its nonces cost a transaction each, so there's nothing to dig.

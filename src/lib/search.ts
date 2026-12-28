@@ -6,7 +6,7 @@
 
 import { addressOf, messageOf, type Target, toHex } from './create2';
 import type { Engine, Slot } from './engine';
-import { lengths, oddsOf, planOf, scoreOf, type Want } from './patterns';
+import { found, isMatch, lengths, oddsOf, planOf, type Want } from './patterns';
 import { spread } from './shader';
 import { sleep } from './sleep';
 
@@ -38,9 +38,6 @@ export type SearchOptions = {
 	gentle?: () => boolean;
 	onHit: (hit: Hit) => void;
 };
-
-/** the score a match has at least */
-const least = (w: Want) => ('n' in w ? w.n : 1);
 
 type Run = { on: boolean; from: number; over: Promise<unknown> };
 
@@ -163,16 +160,16 @@ export class Search {
 	check(salt: Uint8Array, asked: Want) {
 		const { target, limit, onHit } = this.options;
 		const address = addressOf(target, salt);
-		const score = scoreOf(asked, address);
-		if (score < least(asked) && planOf(asked).strict) throw new Error('A match was wrong: hashing the same salt again gives another address.');
+		if (!isMatch(asked, address) && planOf(asked).strict) throw new Error('A match was wrong: hashing the same salt again gives another address.');
 		const { want } = this;
-		if (score < least(want)) return;
+		if (!isMatch(want, address)) return;
 		this.found++;
-		onHit({ address, salt: toHex(salt), want: 'n' in want ? { ...want, n: score } : want, took: { ms: this.ms, tries: this.tries } });
-		if (limit || !('n' in want)) this.done = this.found >= (limit ?? MAX_LIMIT);
-		else if (score >= lengths(want)[1]) this.done = true;
+		const has = found(want, address);
+		onHit({ address, salt: toHex(salt), want: has, took: { ms: this.ms, tries: this.tries } });
+		if (limit || !('n' in has)) this.done = this.found >= (limit ?? MAX_LIMIT);
+		else if (has.n >= lengths(want)[1]) this.done = true;
 		else {
-			this.want = { ...want, n: score + 1 };
+			this.want = { ...has, n: has.n + 1 };
 			this.odds = oddsOf(this.want);
 		}
 		if (this.done) this.pause();

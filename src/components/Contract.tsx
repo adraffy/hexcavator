@@ -15,6 +15,9 @@ const MONO = 'font-mono md:text-xs bg-background';
 /** something that the address depends on */
 const Part = ({ children }: { children: string }) => <strong className="font-medium text-foreground">{children}</strong>;
 
+/** (in the color of the digits that are looked for) */
+const SALT = <strong className="font-medium text-amber-700 dark:text-amber-400">mined salt</strong>;
+
 export function Contract({
 	settings: s,
 	set,
@@ -53,22 +56,14 @@ export function Contract({
 			}
 		>
 			<fieldset disabled={disabled} className="grid min-w-0 gap-4 px-3 pt-1 pb-4">
-				<p className="text-xs text-muted-foreground">
+				<p className="text-sm text-muted-foreground">
 					{s.call === 'create3' ? (
 						<>
-							The address depends on the <Part>salt</Part>{' '}
-							{s.locked ? (
-								<>
-									and the <Part>deployer</Part>
-								</>
-							) : (
-								'alone'
-							)}
-							, so the contract can still change. Digging takes 3x longer. Uses {CREATE3.about}.
+							The address depends {s.locked ? <>on the <Part>deployer</Part> and</> : 'only on'} the {SALT}. The contract can still change. Digging takes 3x longer. Uses {CREATE3.about}.
 						</>
 					) : (
 						<>
-							The address depends on the <Part>salt</Part>, the <Part>deployer</Part> and the <Part>init code</Part>.
+							The address depends on the <Part>deployer</Part>, the <Part>init code</Part> and the {SALT}.
 						</>
 					)}
 				</p>

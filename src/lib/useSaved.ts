@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { EXAMPLE, FACTORIES } from './contract';
 import type { Target } from './create2';
 import { readLink } from './link';
-import type { Kind, Want } from './patterns';
+import { suggested, type Want } from './patterns';
 import type { Hit } from './search';
 
 /** a salt, and what it's for */
@@ -17,6 +17,10 @@ export type Found = Hit & {
 	create3?: { sender?: string };
 	time: number;
 };
+
+/** the sorts of pattern to choose from. Several at once are the last one: what's typed */
+export type Kind = Exclude<Want['kind'], 'any'>;
+export const rowOf = (w: Want): Kind => (w.kind === 'any' ? 'exact' : w.kind);
 
 export type Settings = {
 	call: Target['call'];
@@ -33,7 +37,7 @@ export type Settings = {
 	/** what the salt starts with */
 	prefix: string;
 	kind: Kind;
-	wants: { [K in Kind]: Extract<Want, { kind: K }> };
+	wants: { [K in Exclude<Kind, 'exact'>]: Extract<Want, { kind: K }> } & { exact: Extract<Want, { kind: 'exact' | 'any' }> };
 	/** at a match: look for a longer one, or stop after `limit` */
 	after: 'longer' | 'stop';
 	limit: number;
@@ -44,6 +48,9 @@ export type Settings = {
 
 /** what the speed depends on, besides the computer */
 export const speedKey = (s: Settings) => `${s.call}${s.gentle ? ' gentle' : ''}`;
+
+/** with the length to start with */
+const sized = <T extends Want & { n: number }>(w: T): T => ({ ...w, n: suggested(w) });
 
 const DEFAULTS: Settings = {
 	call: 'create2',
@@ -57,11 +64,11 @@ const DEFAULTS: Settings = {
 	prefix: '',
 	kind: 'zeros',
 	wants: {
-		zeros: { kind: 'zeros', n: 6 },
-		run: { kind: 'run', at: 'start', n: 8 },
-		ends: { kind: 'ends', mirror: false, n: 4 },
+		zeros: sized({ kind: 'zeros', n: 0 }),
+		run: sized({ kind: 'run', at: 'start', n: 0 }),
+		ends: sized({ kind: 'ends', mirror: false, n: 0 }),
 		exact: { kind: 'exact', start: 'dead', end: 'beef', matchCase: false },
-		bytes: { kind: 'bytes', n: 5 },
+		bytes: sized({ kind: 'bytes', n: 0 }),
 	},
 	after: 'longer',
 	limit: 1,
