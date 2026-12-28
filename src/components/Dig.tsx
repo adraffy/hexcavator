@@ -93,7 +93,7 @@ export function Dig({
 
 				{/* the button in the middle and the rest at the left edge (of the stats), so that neither moves when the other changes; where that's too narrow, the button is on top, as wide as it gets */}
 				<div className="mx-auto grid w-full max-w-3xl items-center gap-x-4 gap-y-3 md:grid-cols-[1fr_auto_1fr]">
-					<div className="order-2 flex min-h-8 flex-wrap items-center gap-2 text-sm md:order-1">
+					<div className="order-2 flex min-h-10 flex-wrap items-center gap-2 text-sm md:order-1">
 						{longer && (
 							<Choice
 								label="At a match"
@@ -113,7 +113,7 @@ export function Dig({
 									type="number"
 									min={1}
 									max={MAX_LIMIT}
-									className="w-16 bg-background text-right"
+									className="h-10 w-24 bg-background px-3 text-center text-lg font-medium tabular-nums md:text-lg"
 									aria-label="Stop after how many"
 									value={s.limit || ''}
 									disabled={running}
