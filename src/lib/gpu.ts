@@ -99,9 +99,10 @@ export async function openGpu(): Promise<Engine> {
 	return {
 		kind: 'gpu',
 		name: description || [vendor, architecture].filter(Boolean).join(' ') || 'GPU',
-		// two would do to keep it busy, if the browser said right away that one's finished: with more, waiting to hear of it (up to
-		// 100 ms, see above) doesn't look like work, which would keep the batches small
-		slots: [slot(), slot(), slot(), slot()],
+		// two: one is queued while the other's hits are read. More would keep the screen waiting for longer (58 → 45 frames a second for
+		// four), but where the browser hears late of what's finished (see above), waiting for that doesn't look like work with four: it
+		// would keep the batches small
+		slots: Array.from({ length: slow ? 4 : 2 }, slot),
 		grain: GRAIN,
 		first: GRAIN * 256,
 		// (as many workgroups as a dispatch can have)
