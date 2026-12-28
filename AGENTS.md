@@ -19,9 +19,11 @@ Guidance for coding agents working on this repo.
 | `src/lib/exported.ts` | what was found, as a JSON file |
 | `src/lib/link.ts` | the pattern and what's deployed, in the address after the `#` |
 | `src/lib/useSearch.ts`, `useSaved.ts` | the search, the settings and the salts found, for React |
+| `src/lib/miner.ts` | draws the miner, frame by frame, on a small canvas |
 | `src/components/` | `Dig` (the search), `Pattern`, `Contract`, `Salts` (what was found, and the code to use it), `Miner` (the pixels beside the title, who digs while a search does, and one block on load and at a click) |
 | `test/engine.test.ts` | the shader, run as JavaScript, and the CPU's miner, against `reference.ts` and brute force |
 | `test/speed.html` | the engines without the page, in `bun run dev` |
+| `test/miner-gif.ts` | makes `docs/miner.gif` for the README, with `miner.ts`: `bun test/miner-gif.ts` after changing how he looks |
 | `test/preview.html` | draws `public/preview.png`, the picture that links to the site have (the tags for it are in `index.html`) |
 
 ## Rules
