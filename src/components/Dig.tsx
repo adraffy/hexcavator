@@ -30,8 +30,8 @@ const WEEK = 7 * 86400;
 /** the one button that matters */
 const BIG = 'order-1 h-12 w-full gap-2.5 rounded-xl text-lg font-semibold transition-colors md:order-2 md:w-44 [&_svg]:size-5.5!';
 
-/** a field that's part of a box */
-const PART = 'border-l border-input bg-transparent font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50';
+/** a field that's part of a box, without lines in it: it looks like text until it's pointed at */
+const PART = 'my-0.5 rounded-md bg-transparent font-medium transition-colors outline-none hover:bg-muted focus:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50';
 
 /** the most minutes, hours or days */
 const MAX_TIME = 999;
@@ -166,7 +166,7 @@ export function Dig({
 										type="number"
 										min={1}
 										max={timed ? MAX_TIME : MAX_LIMIT}
-										className={cn(PART, 'w-14 text-center text-lg tabular-nums')}
+										className={cn(PART, 'w-12 text-center text-lg tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none')}
 										aria-label={timed ? 'Run for how long' : 'Stop after how many'}
 										value={amount || ''}
 										disabled={running}
@@ -177,15 +177,15 @@ export function Dig({
 										onBlur={() => !amount && set(timed ? { time: 1 } : { limit: 1 })}
 									/>
 									{/* (as wide for 1 minute as for 10 minutes. The browser's own arrow is too close to the edge) */}
-									<span className="relative flex">
-										<select className={cn(PART, 'peer min-w-25 appearance-none rounded-r-[7px] pr-8 pl-2.5')} aria-label="Salts, or a unit of time" value={s.by} disabled={running} onChange={(e) => set({ by: e.target.value as Settings['by'] })}>
+									<span className="relative mr-0.5 flex">
+										<select className={cn(PART, 'peer min-w-24 appearance-none pr-7.5 pl-2')} aria-label="Salts, or a unit of time" value={s.by} disabled={running} onChange={(e) => set({ by: e.target.value as Settings['by'] })}>
 											{(['salts', ...Object.keys(TIMES)] as Settings['by'][]).map((by) => (
 												<option key={by} value={by} className="bg-background">
 													{(by === 'salts' ? s.limit : s.time) === 1 ? by.slice(0, -1) : by}
 												</option>
 											))}
 										</select>
-										<ChevronDownIcon aria-hidden className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground peer-disabled:opacity-50" />
+										<ChevronDownIcon aria-hidden className="pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2 text-muted-foreground peer-disabled:opacity-50" />
 									</span>
 								</>
 							)}
