@@ -1,7 +1,6 @@
 // What to look for in the address.
 
-import { ArrowLeftToLineIcon, ArrowRightToLineIcon, MoveHorizontalIcon, RegexIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { RegexIcon } from 'lucide-react';
 import { Choice, Option, Slider } from '@/components/Choice';
 import { Problem } from '@/components/Field';
 import { Panel } from '@/components/Row';
@@ -14,16 +13,10 @@ import { cn } from '@/lib/utils';
 const KINDS: [kind: Kind, name: string, about: string][] = [
 	['zeros', 'Leading zeros', 'The most zeros at the start'],
 	['run', 'Repeated digit', 'One digit over and over, whichever it is'],
-	['ends', 'Matched Affix', 'The same digits at the start and the end, whichever they are'],
+	['ends', 'Matched affix', 'The same digits at the start and the end, whichever they are'],
 	['bytes', 'Zero bytes', '00 bytes wherever they are, which make calldata with the address cheaper'],
 	['exact', 'Custom', 'Anything else you type above'],
 ];
-
-const withIcon = (icon: ReactNode, text: string) => (
-	<>
-		{icon} {text}
-	</>
-);
 
 const Chip = ({ children }: { children: string }) => <code className="rounded border bg-muted px-1 py-px font-medium whitespace-nowrap text-foreground">{children}</code>;
 
@@ -109,9 +102,9 @@ export function Pattern({
 							label="Where"
 							value={want.at}
 							options={[
-								['start', withIcon(<ArrowLeftToLineIcon />, 'Start')],
-								['end', withIcon(<ArrowRightToLineIcon />, 'End')],
-								['both', withIcon(<MoveHorizontalIcon />, 'Both ends')],
+								['start', 'Start'],
+								['end', 'End'],
+								['both', 'Both'],
 							]}
 							onChange={(at) => {
 								const next = { ...want, at };
