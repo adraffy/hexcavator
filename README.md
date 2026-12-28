@@ -1,12 +1,16 @@
 <p align="center">
-	<img src="docs/miner.gif" width="256" height="88" alt="A miner in pixels, who digs hex digits out of blocks">
+	<img src="public/favicon.svg" width="128" height="128" alt="">
 </p>
 
-# <img src="public/favicon.svg" width="36" alt=""> Hexcavator
+# Hexcavator
 
-Dig up a CREATE2 or CREATE3 salt that gives your contract the address you want, on your GPU, in the browser: **https://raffy.xyz/hexcavator/**
+Dig up a CREATE2 or CREATE3 salt that gives your contract the address you want, on your GPU, [in the browser](https://raffy.xyz/hexcavator/).
 
 It tries salts until the address has the pattern you want. Nothing leaves the browser, and it doesn't deploy anything: it gives you the code for your own script.
+
+<p align="center">
+	<img src="docs/miner.gif" width="256" height="88" alt="A miner in pixels, who digs hex digits out of blocks">
+</p>
 
 ## Patterns
 
