@@ -1,0 +1,38 @@
+# AGENTS.md
+
+Guidance for coding agents working on this repo.
+
+## What this is
+
+**Hexcavator**: a static website that finds CREATE2 and CREATE3 salts for vanity addresses with WebGPU. It doesn't deploy: a wallet is only asked for its address, to fill it in. See [README.md](README.md). Live at https://raffy.xyz/hexcavator/.
+
+| path | what |
+|---|---|
+| `src/lib/patterns.ts` | what can be searched for (`Want`): its odds, score, text, and test for the GPU (`planOf`) and the CPU (`testOf`) |
+| `src/lib/create2.ts` | what's hashed for a salt (`Target`, `messageOf`, `addressOf`), for CREATE2 and CREATE3 |
+| `src/lib/shader.ts` | writes the WGSL: keccak-f as straight-line code, for the address words that a plan reads |
+| `src/lib/engine.ts`, `gpu.ts`, `cpu.ts`, `cpu.worker.ts` | what runs batches of salts: the GPU, else a worker per core |
+| `src/lib/search.ts`, `sleep.ts` | a search: salts, batches, checking every match, and when to stop; waiting that works in a background tab |
+| `src/lib/contract.ts` | factories, reading what's entered (init code, addresses) |
+| `src/lib/wallets.ts` | the browser's wallets (EIP-6963), only for `UseMyAddress` |
+| `src/lib/snippets.ts` | the code to deploy with what was found |
+| `src/lib/exported.ts` | what was found, as a JSON file |
+| `src/lib/useSearch.ts`, `useSaved.ts` | the search, the settings and the salts found, for React |
+| `src/components/` | `Dig` (the search), `Pattern`, `Contract`, `Salts` (what was found, and the code to use it) |
+| `test/engine.test.ts` | the shader, run as JavaScript, and the CPU's miner, against `reference.ts` and brute force |
+| `test/speed.html` | the engines without the page, in `bun run dev` |
+
+## Rules
+
+- **Bun only**: `bun run dev`, `bun run test`, `bun run lint`, `bun run build`. Before finishing a change the last three must be clean, and check it in the browser: the tests can't run WebGPU. Most of the tests' time is the brute force, one test per kind of salt: run those next to each other with `-t`.
+- **A pattern is in four places** in `patterns.ts`: `scoreOf` (the truth), `planOf`, `testOf` and `oddsOf`. The tests hold them together: add new ones to the brute force list there.
+- **A word anywhere** (`*c0ffee*`) is `exact` with `anywhere`: `anywherePlan` tests every place at once, from words with all digits in order (`WORDS` in `shader.ts`). Its odds are an estimate, as places overlap.
+- **A plan's test is WGSL that is also JavaScript** once `u` suffixes and `let` are gone, for the tests. `strict` says that it's all of the pattern: then a match that fails on the CPU is an error, not something to skip.
+- **The first message's length says what's searched** (`layoutOf`): 85 bytes for CREATE2, 64 or 32 for CREATE3 (locked or not), whose other two hashes are chained in the shader and in `cpu.ts`. The tests run all three.
+- **No plain CREATE**: it was tried and taken out. Its nonces cost a transaction each, so there's nothing to dig.
+- **The snippets** were each run with forge and cast against the factories' real code. Do that again after changing one.
+- **Every match is hashed again on the CPU** (`Search.check`) before it's shown. Keep it that way.
+- **Measure before changing the shader** (`test/speed.html`), with nothing else on the GPU. Speeds in the README are measured.
+- `src/lib/{theme,clipboard}.ts` and `src/components/{Row,tones,CopyButton,ThemeToggle,Choice}` come from the ens-resolver and ensprite repos, as does the look. Every color needs light and dark.
+- `bun run deploy` builds and rsyncs `dist/` to what's in `deploy.local`, which isn't in git (`user@host:/path/`). **Ask before deploying.**
+- Small, descriptive commits. Only commit, push or deploy when asked.

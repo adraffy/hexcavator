@@ -1,0 +1,123 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { keccak256 } from '@adraffy/keccak256';
+import { CpuIcon, ZapIcon } from 'lucide-react';
+import { Contract } from '@/components/Contract';
+import { Dig } from '@/components/Dig';
+import { GentleToggle } from '@/components/GentleToggle';
+import { GitHubIcon } from '@/components/GitHubIcon';
+import { Pattern } from '@/components/Pattern';
+import { Salts } from '@/components/Salts';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { factoryAt, readAddress, readDeployer, readHex, readInitCode, requiredPrefix } from '@/lib/contract';
+import { CREATEX, toBytes, toHex } from '@/lib/create2';
+import { parsePattern } from '@/lib/patterns';
+import { MAX_PREFIX } from '@/lib/search';
+import { type Found, speedKey, useFound, useSettings } from '@/lib/useSaved';
+import { useSearch } from '@/lib/useSearch';
+import { cn } from '@/lib/utils';
+
+const LINK = 'underline-offset-4 hover:underline dark:text-white';
+
+export function App() {
+	const [settings, set] = useSettings();
+	// (some can change while a search is running)
+	const latest = useRef(settings);
+	useEffect(() => {
+		latest.current = settings;
+	}, [settings]);
+	const { found, add, remove } = useFound();
+	const [open, setOpen] = useState<Found>();
+	const { engine, current, running, speed, error, start, pause } = useSearch(speedKey(settings), useCallback((speed) => set({ speeds: { ...latest.current.speeds, [speedKey(latest.current)]: speed } }), [set]));
+
+	// ---- what's deployed, and by which contract
+	const create3 = settings.call === 'create3';
+	const sender = useMemo(() => (settings.locked ? readAddress(settings.sender, 'The deployer') : { hex: '' }), [settings.locked, settings.sender]);
+	const deployer = useMemo(() => readDeployer(settings.deployer), [settings.deployer]);
+	const code = useMemo(() => readInitCode(settings.code, settings.args), [settings.code, settings.args]);
+	const contract = useMemo(
+		() => (settings.given === 'hash' ? readHex(settings.hash, 'The hash', 32) : code.error ? code : { hex: toHex(keccak256(toBytes(code.hex))) }),
+		[settings.given, settings.hash, code],
+	);
+	const factory = factoryAt(settings.deployer);
+	const prefix = useMemo(() => {
+		const read = readHex(settings.prefix, 'The start of the salt');
+		if (read.hex.length > 2 * MAX_PREFIX) return { hex: '', error: `The start of the salt can be ${MAX_PREFIX} bytes: this is ${read.hex.length / 2}` };
+		if (read.hex && factory?.call === 'safeCreate2' && read.hex.length < 40) return { hex: '', error: 'This factory needs a whole address here (20 bytes)' };
+		return read;
+	}, [settings.prefix, factory]);
+	const want = settings.wants[settings.kind];
+	const [typed, setTyped] = useState<string>();
+	const wrong = create3 ? sender.error : (deployer.error ?? contract.error ?? prefix.error);
+	const blocked = !!wrong || (typed !== undefined && 'error' in parsePattern(typed));
+
+	// ---- the search
+	const limit = settings.after === 'stop' || want.kind === 'exact' ? settings.limit || 1 : undefined;
+	const key = JSON.stringify([create3 ? sender.hex : [deployer.hex, contract.hex, prefix.hex], want, limit]);
+	const search = current?.key === key ? current.search : undefined;
+	/** the last one of this search */
+	const [best, setBest] = useState<{ key: string; x: Found }>();
+	const dig = () => {
+		if (!search || search.done) setBest(undefined);
+		void start(key, () => ({
+			target: create3 ? { call: 'create3', sender: sender.hex ? toBytes(sender.hex) : undefined } : { call: 'create2', deployer: toBytes(deployer.hex), hash: toBytes(contract.hex) },
+			prefix: toBytes(requiredPrefix(factory, prefix.hex)),
+			want,
+			limit,
+			gentle: () => latest.current.gentle,
+			onHit: (hit) => {
+				const by = create3 ? { deployer: CREATEX, hash: '', create3: { sender: sender.hex || undefined } } : { deployer: deployer.hex, hash: contract.hex };
+				const x = { ...hit, ...by, time: Date.now() };
+				add(x);
+				setBest({ key, x });
+			},
+		}));
+	};
+
+	const codeHash = useMemo(() => (code.error ? undefined : toHex(keccak256(toBytes(code.hex)))), [code]);
+
+	return (
+		<div className="mx-auto flex min-h-svh w-full max-w-6xl flex-col gap-4 p-4 pb-2 sm:p-8 sm:pb-3">
+			<header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+				<h1 className="flex items-center gap-2.5 text-3xl font-bold tracking-tight sm:text-4xl">
+					<img src="./favicon.svg" alt="" className="size-9 sm:size-10" /> Hexcavator
+				</h1>
+				<div className="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
+					{engine && (
+						<span className="flex items-center gap-1" title={engine.why ?? 'Digging on the GPU, with WebGPU'}>
+							{engine.kind === 'gpu' ? <ZapIcon className="size-4 text-amber-500" /> : <CpuIcon className="size-4" />} {engine.kind === 'gpu' ? 'GPU' : engine.name}
+						</span>
+					)}
+					{/* (closer together than the rest: each is a round button) */}
+					<div className="flex items-center gap-1">
+						{engine && <GentleToggle kind={engine.kind} on={settings.gentle} onChange={(gentle) => set({ gentle })} />}
+						<ThemeToggle />
+					</div>
+				</div>
+			</header>
+
+			<Dig settings={settings} set={set} engine={engine} want={want} search={search} best={best?.key === key ? best.x : undefined} running={running} speed={speed} lastSpeed={settings.speeds[speedKey(settings)]} blocked={blocked} error={error} onStart={dig} onPause={pause} />
+
+			<div className="grid items-start gap-4 md:grid-cols-2">
+				<Pattern settings={settings} set={set} typed={typed} onType={setTyped} disabled={running} />
+				<Contract settings={settings} set={set} disabled={running} codeSize={code.hex.length / 2} hash={contract.hex} errors={{ deployer: deployer.error, contract: contract.error, inArgs: settings.given === 'code' && code.inArgs, prefix: prefix.error, sender: sender.error }} />
+			</div>
+
+			<Salts found={found} open={open} hash={codeHash ?? contract.hex} onOpen={setOpen} onRemove={remove} />
+
+			<footer className="mt-auto flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+				<span>
+					Created by{' '}
+					<a href="https://x.com/adraffy" className={LINK}>
+						raffy.eth
+					</a>
+				</span>
+				<a href="https://eips.ethereum.org/EIPS/eip-1014" target="_blank" rel="noreferrer" className={LINK}>
+					EIP-1014
+				</a>
+				<a href="https://github.com/adraffy/keccak256" target="_blank" rel="noreferrer" className={cn('flex items-center gap-1.5', LINK)}>
+					<GitHubIcon /> adraffy/keccak256
+				</a>
+			</footer>
+		</div>
+	);
+}

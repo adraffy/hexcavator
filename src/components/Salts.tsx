@@ -1,0 +1,133 @@
+// The salts that were found; the open one with everything to use it.
+
+import { ChevronRightIcon, DownloadIcon, GemIcon, Trash2Icon } from 'lucide-react';
+import { useState } from 'react';
+import { Choice } from '@/components/Choice';
+import { CopyButton } from '@/components/CopyButton';
+import { Digits } from '@/components/Digits';
+import { Panel } from '@/components/Row';
+import { Button } from '@/components/ui/button';
+import { factoryOf } from '@/lib/contract';
+import { checksum } from '@/lib/create2';
+import { download } from '@/lib/exported';
+import { formatCount, formatTime } from '@/lib/format';
+import { describe, matched } from '@/lib/patterns';
+import { snippets } from '@/lib/snippets';
+import type { Found } from '@/lib/useSaved';
+import { cn } from '@/lib/utils';
+
+/** when the page was opened: what's found after that is pointed out once, as it comes in */
+const OPENED = Date.now();
+
+function Value({ label, value, aside }: { label: string; value: string; aside?: string }) {
+	return (
+		<div className="grid min-w-0 gap-0.5">
+			<span className="flex justify-between gap-3 text-xs text-muted-foreground">
+				{label} {aside && <span className="text-right">{aside}</span>}
+			</span>
+			<span className="flex min-w-0 items-start gap-1">
+				<code className="min-w-0 text-xs break-all sm:text-sm">{value}</code>
+				<CopyButton bare value={value} label={label.toLowerCase()} />
+			</span>
+		</div>
+	);
+}
+
+function Details({ x }: { x: Found }) {
+	const factory = factoryOf(x);
+	const sender = x.create3?.sender;
+	const list = snippets(x);
+	const [name, setName] = useState('Solidity');
+	const { code } = list.find((c) => c.name === name) ?? list[0] ?? {};
+	return (
+		<div className="grid min-w-0 gap-3 border-t px-3 py-3">
+			<Value label="Salt" value={`0x${x.salt}`} aside={x.took && `Took ${formatTime(x.took.ms / 1000)}, ${formatCount(x.took.tries)} salts`} />
+			<div className="grid gap-x-4 gap-y-2 md:grid-cols-2">
+				<Value label="Address" value={`0x${checksum(x.address)}`} />
+				<Value label={`${x.create3 ? 'Factory' : 'Deployer'}${factory ? ` (${factory.name})` : ''}`} value={`0x${checksum(x.deployer)}`} />
+			</div>
+			{x.hash && <Value label="Init code hash" value={`0x${x.hash}`} />}
+			{sender && <Value label="Deployer" value={`0x${checksum(sender)}`} />}
+			{code ? (
+				<div className="grid min-w-0 gap-1.5">
+					<div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+						<span>{code.startsWith('cast') ? 'Fill in $INIT_CODE, $RPC_URL and $ACCOUNT' : 'For a forge script, while it broadcasts'}</span>
+						<span className="flex items-center gap-2">
+							{list.length > 1 && <Choice look="small" label="Code for" value={name} options={list.map((c) => [c.name, c.name === 'cast' ? <code key="name">cast</code> : c.name] as const)} onChange={setName} />}
+							<CopyButton value={code} label="code" tooltip="Copy the code">
+								Copy
+							</CopyButton>
+						</span>
+					</div>
+					<pre className="min-w-0 rounded-md border bg-background p-2.5 text-xs leading-5 break-all whitespace-pre-wrap">{code}</pre>
+				</div>
+			) : (
+				<p className="text-sm text-muted-foreground">To deploy with it, give the salt to your contract.</p>
+			)}
+		</div>
+	);
+}
+
+export function Salts({
+	found,
+	open,
+	hash,
+	onOpen,
+	onRemove,
+}: {
+	found: Found[];
+	open?: Found;
+	/** of the init code that's entered */
+	hash?: string;
+	onOpen: (x?: Found) => void;
+	/** undefined: all */
+	onRemove: (x?: Found) => void;
+}) {
+	if (!found.length) return null;
+	return (
+		<Panel
+			title="Salts"
+			icon={<GemIcon />}
+			corner={
+				<span className="flex gap-1.5 text-muted-foreground">
+					<Button variant="outline" size="xs" onClick={() => download(found)} aria-label="Export" title="Save these salts as a JSON file">
+						<DownloadIcon /> <span className="max-sm:hidden">Export</span>
+					</Button>
+					{found.length > 1 && (
+						<Button variant="outline" size="xs" onClick={() => confirm(`Forget all ${found.length} salts?`) && onRemove()} title="Forget all of these salts">
+							<Trash2Icon className="max-[22rem]:hidden" /> Clear All
+						</Button>
+					)}
+				</span>
+			}
+		>
+			<ul className="grid max-h-[40rem] min-w-0 gap-1.5 overflow-y-auto px-3 pt-1 pb-3">
+				{found.map((x) => {
+					const isOpen = x.address === open?.address;
+					return (
+						<li key={x.address} className={cn('min-w-0 rounded-lg border bg-card', isOpen && 'border-ens-blue', x.time > OPENED && 'animate-found')}>
+							<div className="flex min-w-0 items-center gap-1 pr-1.5">
+								<button type="button" title={describe(x.want)} aria-expanded={isOpen} onClick={() => onOpen(isOpen ? undefined : x)} className="flex min-w-0 flex-1 items-center gap-1 rounded-lg py-2 pr-1 pl-1.5 text-left sm:gap-1.5 sm:pr-3 sm:pl-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+									<ChevronRightIcon className={cn('size-4 shrink-0 text-muted-foreground transition-transform', isOpen && 'rotate-90')} />
+									<span className="grid min-w-0 flex-1 grid-cols-[1fr_auto] items-center gap-x-2 md:grid-cols-[auto_1fr_auto] md:gap-x-3">
+										<Digits text={x.address} strong={matched(x.want, x.address)} className="text-[0.6875rem] min-[23rem]:text-xs min-[25rem]:text-sm" />
+										{/* (when it's narrow: beside the address, and what's below it) */}
+										<code className="row-span-2 text-[0.625rem] text-muted-foreground min-[22rem]:text-xs md:order-last md:col-start-3 md:row-span-1">{x.create3 ? 'CREATE3' : 'CREATE2'}</code>
+										{x.hash && x.hash !== hash && <span className="text-xs text-muted-foreground md:text-right">another contract</span>}
+									</span>
+								</button>
+								<CopyButton value={`0x${x.salt}`} label="Salt" tooltip={`0x${x.salt}`}>
+									<span className="max-[22rem]:hidden">Salt</span>
+								</CopyButton>
+								<Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label="Forget this salt" title="Forget this salt" onClick={() => onRemove(x)}>
+									<Trash2Icon />
+								</Button>
+							</div>
+							{isOpen && <Details x={x} />}
+						</li>
+					);
+				})}
+			</ul>
+		</Panel>
+	);
+}

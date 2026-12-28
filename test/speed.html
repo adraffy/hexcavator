@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Speed</title>
+<!-- the engine without the page, in `bun run dev`: http://localhost:5173/test/speed.html -->
+<pre id="out">…</pre>
+<script type="module">
+	import { openGpu } from '/src/lib/gpu.ts';
+	import { openCpu } from '/src/lib/cpu.ts';
+	// length: of the first message, 85 for CREATE2, 64 or 32 for CREATE3 (locked or not)
+	window.speed = async (kind, want, length = 85, ms = 3000) => {
+		const engine = kind === 'cpu' ? openCpu() : await openGpu();
+		const message = crypto.getRandomValues(new Uint8Array(length));
+		let count = engine.first;
+		let nonce = 0;
+		const go = async (ms) => {
+			const start = performance.now();
+			let n = 0;
+			await Promise.all(
+				engine.slots.map(async (slot) => {
+					while (performance.now() - start < ms) {
+						await slot({ message, nonce, count, want });
+						n += count;
+						nonce = (nonce + count) % 2 ** 31;
+					}
+				}),
+			);
+			return n / (performance.now() - start) / 1000;
+		};
+		await go(300);
+		count = kind === 'cpu' ? 1 << 18 : engine.grain * 4000;
+		await go(400);
+		return `${engine.name}: ${(await go(ms)).toFixed(1)} MH/s`;
+	};
+	document.querySelector('#out').textContent = 'ready: await speed("gpu" or "cpu", { kind: "zeros", n: 8 }, 85 or 64 or 32)';
+</script>

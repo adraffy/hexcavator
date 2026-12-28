@@ -1,0 +1,422 @@
+// The generated shader (run as JavaScript) and the CPU's miner against a slow reference, and every pattern against brute force.
+
+import { expect, test } from 'bun:test';
+import { keccak256 } from '@adraffy/keccak256';
+import { addressOf, checksum, create2, CREATEX, createMessage, messageOf, proxyMessage, type Target, toBytes, toHex } from '../src/lib/create2';
+import { type KeccakExports, miner } from '../src/lib/cpu';
+import { exported } from '../src/lib/exported';
+import { paramsOf } from '../src/lib/gpu';
+import { lengths, matched, oddsOf, parsePattern, patternText, planOf, scoreOf, sketch, testOf, type Want } from '../src/lib/patterns';
+import { Search } from '../src/lib/search';
+import { HELPERS, interleave, keccakSource, NONCE, type Plan, roundConstants, testParams, wordSource } from '../src/lib/shader';
+import { keccak256 as reference } from './reference';
+
+const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+const reverse = (s: string) => [...s].reverse().join('');
+const count = (n: number) => Array.from({ length: n }, (_, i) => i);
+const exact = (start: string, end = '', matchCase = false): Want => ({ kind: 'exact', start, end, matchCase });
+const anywhere = (start: string, matchCase = false): Want => ({ kind: 'exact', start, end: '', matchCase, anywhere: true });
+
+/** WGSL's words and shifts, in JavaScript */
+const js = (s: string) => s.replace(/\b(0x[\da-f]+|\d+)u\b/g, '$1').replace(/>>/g, '>>>').replace(/\blet /g, 'const ').replace(/\bvar /g, 'let ');
+const PRELUDE = `
+const countOneBits = (v) => { let n = 0; for (v >>>= 0; v; v = (v & (v - 1)) >>> 0) n++; return n; };
+${HELPERS.map(([name, args, body]) => `function ${name}(${args}) { ${js(body)} }`).join('\n')}`;
+
+function shader(plan: Plan, message: Uint8Array): (nonce: number, count: number) => number[] {
+	const { before, loop } = keccakSource(plan.words, message.length);
+	const run = make(plan, before, loop);
+	return (nonce, count) => run(paramsOf(message, plan, nonce), count);
+}
+
+function make(plan: Plan, before: string, loop: string): (params: Uint32Array, count: number) => number[] {
+	return new Function(
+		'params',
+		'count',
+		`${PRELUDE}
+const RCE = Int32Array.of(${js(roundConstants(0))}), RCO = Int32Array.of(${js(roundConstants(1))});
+const param = (k) => params[k] | 0, hits = [];
+${js(before)}
+${js(testParams(plan.test))}
+for (let i = 0; i < count; i++) {
+const nonce = (param(${NONCE}) + i) | 0;
+${js(loop)}
+if (${js(plan.test)}) hits.push(nonce >>> 0);
+}
+return hits;`,
+	) as never;
+}
+
+/** an address's 5 little-endian words */
+const wordsOf = (address: string) => count(5).map((k) => new DataView(toBytes(address.slice(8 * k, 8 * k + 8)).buffer).getUint32(0, true));
+/** the GPU's test of an address */
+function onGpu(plan: Plan) {
+	const test = new Function('l', 'q', `${PRELUDE} const [e1,o1,e2,o2,e3,o3] = l, [${count(12).map((i) => `q${i}`)}] = q; ${js(wordSource(plan.words))} return ${js(plan.test)};`);
+	return (address: string): boolean => {
+		const w = wordsOf(address);
+		return test([interleave(0, w[0]), interleave(w[1], w[2]), interleave(w[3], w[4])].flat(), count(12).map((i) => (plan.q[i] ?? 0) | 0));
+	};
+}
+const onCpu = (want: Want) => {
+	const test = testOf(want);
+	return (address: string) => test(Uint32Array.of(0, 0, 0, ...wordsOf(address)));
+};
+
+const search = (want: Want, target = targets()[0]) => new Search({ target, prefix: random(20), want, onHit() {} });
+/** one of each kind */
+const targets = (): Target[] => [{ call: 'create2', deployer: random(20), hash: random(32) }, { call: 'create3', sender: random(20) }, { call: 'create3' }];
+
+const cpu = miner((await WebAssembly.instantiate(await Bun.file(Bun.resolveSync('@adraffy/keccak256/wasm', import.meta.dir)).arrayBuffer())).instance.exports as KeccakExports);
+
+test('EIP-1014 examples', () => {
+	for (const [deployer, salt, code, address] of [
+		['00'.repeat(20), '00'.repeat(32), '00', '4D1A2e2bB4F88F0250f26Ffff098B0b30B26BF38'],
+		[`deadbeef${'00'.repeat(16)}`, '00'.repeat(32), '00', 'B928f69Bb1D91Cd65274e3c79d8986362984fDA3'],
+		[`deadbeef${'00'.repeat(16)}`, `${'00'.repeat(12)}feed${'00'.repeat(18)}`, '00', 'D04116cDd17beBE565EB2422F2497E06cC1C9833'],
+		['00'.repeat(20), '00'.repeat(32), 'deadbeef', '70f2b2914A2a4b783FaEFb75f459A580616Fcb5e'],
+		[`${'00'.repeat(16)}deadbeef`, `${'00'.repeat(28)}cafebabe`, 'deadbeef', '60f3f640a8508fC6a86d45DF051962668E1e8AC7'],
+		[`${'00'.repeat(16)}deadbeef`, `${'00'.repeat(28)}cafebabe`, 'deadbeef'.repeat(11), '1d8bfDC5D46DC4f61D6b6115972536eBE6A8854C'],
+		['00'.repeat(20), '00'.repeat(32), '', 'E33C0C7F7df4809055C3ebA6c09CFe4BaF1BD9e0'],
+	])
+		expect(checksum(create2(toBytes(deployer), toBytes(salt), keccak256(toBytes(code))))).toBe(address);
+});
+
+/** the address, with the slow reference */
+const slowly = (t: Target, salt: Uint8Array) => {
+	const hash = reference(messageOf(t, salt));
+	return toHex((t.call === 'create2' ? hash : reference(createMessage(reference(proxyMessage(hash)).subarray(12)))).subarray(12));
+};
+
+test('CREATE3 like CreateX', () => {
+	// what its own code gave (deployCreate3 on a local chain, called by the sender, and by another)
+	const sender = toBytes('70997970c51812dc3a010c7d01b50e0d17dc79c8');
+	const locked = toBytes('70997970c51812dc3a010c7d01b50e0d17dc79c8000102030405060708090a0b');
+	expect(checksum(addressOf({ call: 'create3', sender }, locked))).toBe('f6675f70F40466F7b364A65E236588d59D09A013');
+	expect(checksum(addressOf({ call: 'create3' }, locked))).toBe('474745f439E0160A186dF6E81a689Ee8739Dff2f');
+	expect(checksum(addressOf({ call: 'create3' }, toBytes('1111111111111111111111111111111111111111aa0102030405060708090a0b')))).toBe('d904c25e3f5394a4D11E4b5f4C697AaaCd894081');
+	// a locked search only makes the sender's salts
+	const salt = toHex(search({ kind: 'zeros', n: 1 }, { call: 'create3', sender }).salt(0x89abcdef, 0xfedcba98));
+	expect(salt.startsWith(`${toHex(sender)}00`)).toBe(true);
+});
+
+test('the shader hashes like the reference', () => {
+	for (let i = 0; i < 40; i++) {
+		for (const target of targets()) {
+			const s = search({ kind: 'zeros', n: 1 }, target);
+			const [nonce, epoch] = [0x89abcdef, 0xfedcba98];
+			const address = slowly(target, s.salt(nonce, epoch));
+			expect(addressOf(target, s.salt(nonce, epoch))).toBe(address);
+			for (const k of count(5)) {
+				const word = new DataView(toBytes(address.slice(8 * k, 8 * k + 8)).buffer).getUint32(0, true);
+				for (const q of [word, word ^ 1]) {
+					const plan = { key: '', words: [`w${k}`], test: `(w${k} ^ q0) == 0u`, q: [q], strict: true };
+					expect(shader(plan, s.message(epoch))(nonce, 1)).toEqual(q === word ? [nonce] : []);
+				}
+			}
+		}
+	}
+});
+
+// (one each, to run at the same time)
+for (const [which, name] of ['CREATE2', 'locked CREATE3', 'open CREATE3'].entries()) test(`GPU and CPU find every match, no others, and as many as the odds say: ${name}`, () => {
+	for (const want of [
+		{ kind: 'zeros', n: 1 }, { kind: 'zeros', n: 2 },
+		{ kind: 'run', at: 'start', n: 2 }, { kind: 'run', at: 'start', n: 3 }, { kind: 'run', at: 'end', n: 2 }, { kind: 'run', at: 'end', n: 3 }, { kind: 'run', at: 'both', n: 2 },
+		{ kind: 'ends', mirror: false, n: 1 }, { kind: 'ends', mirror: false, n: 2 }, { kind: 'ends', mirror: false, n: 3 },
+		{ kind: 'ends', mirror: true, n: 1 }, { kind: 'ends', mirror: true, n: 2 }, { kind: 'ends', mirror: true, n: 3 },
+		{ kind: 'bytes', n: 1 }, { kind: 'bytes', n: 2 },
+		exact('a'), exact('', '7c'), exact('B', 'e'), exact('???????????4?1'), exact('', 'd??????????'), exact('????????????????????????9'),
+		exact('xyx'), exact('xyxy'), exact('a?x', 'xx'), exact('g?????????g????????????h', 'h'), exact('xy????????zz', 'yx'),
+		exact('#'), exact('', '@'), exact('@@#', '#@'), exact('1#?x????@', 'x#'), exact('######??#####?######', '???????'), exact('????????????????????????@#@'),
+		anywhere('7'), anywhere('a7'), anywhere('00'), anywhere('c0F'), anywhere('abab'), anywhere('xxx'), anywhere('xyxy'), anywhere('0xx0'), anywhere('a??b'), anywhere(`e${'?'.repeat(20)}e`), anywhere(`x${'?'.repeat(37)}x`), anywhere(`1${'?'.repeat(38)}2`),
+		anywhere('#'.repeat(9)), anywhere('@@@@@'), anywhere('#@#@#@#@'), anywhere('5#@?f'), anywhere('@x??x#'),
+	] as Want[]) {
+		const target = targets()[which];
+		const s = search(want, target);
+		const N = target.call === 'create2' ? 20000 : 5000;
+		const address = (i: number) => addressOf(target, s.salt(i, 7));
+		// (the same first and last 2 digits: also when there's no longer one)
+		const matches = count(N).filter((i) => (want.kind === 'ends' && !want.mirror ? address(i).slice(0, want.n) === address(i).slice(-want.n) : scoreOf(want, address(i)) >= ('n' in want ? want.n : 1)));
+		const plan = planOf(want);
+		expect(shader(plan, s.message(7))(0, N)).toEqual(matches);
+		expect(cpu({ message: s.message(7), nonce: 0, count: N, want })).toEqual(matches);
+		const mean = N * oddsOf(want);
+		expect(Math.abs(matches.length - mean)).toBeLessThan(5 * Math.sqrt(mean) + 1);
+	}
+}, 60_000);
+
+test('long patterns: matches pass, near misses fail', () => {
+	const run = (want: Want, address: string) => {
+		const gpu = onGpu(planOf(want))(address);
+		expect(onCpu(want)(address)).toBe(gpu);
+		return gpu;
+	};
+	for (let i = 0; i < 100; i++) {
+		for (let n = 4; n <= 16; n++) {
+			const r = toHex(random(20));
+			const cases: [Want, string][] = [
+				[{ kind: 'zeros', n }, '0'.repeat(n) + r.slice(n)],
+				[{ kind: 'run', at: 'start', n }, r[0].repeat(n) + r.slice(n)],
+				[{ kind: 'run', at: 'end', n }, r.slice(n) + r[0].repeat(n)],
+				[{ kind: 'run', at: 'both', n }, r[0].repeat(n) + r.slice(0, 40 - 2 * n) + r[0].repeat(n)],
+				[{ kind: 'ends', mirror: false, n }, r.slice(0, 40 - n) + r.slice(0, n)],
+				[{ kind: 'ends', mirror: true, n }, r.slice(0, 40 - n) + reverse(r.slice(0, n))],
+				[exact(r.slice(0, n), r.slice(-n)), r],
+				[exact(checksum(r).slice(0, n), '', true), r],
+			];
+			for (const [want, address] of cases) {
+				if ('n' in want && want.n > lengths(want)[1]) continue;
+				expect(sketch(want)).toHaveLength(40);
+				const least = 'n' in want ? want.n : 1;
+				expect(scoreOf(want, address)).toBeGreaterThanOrEqual(least);
+				expect(run(want, address)).toBe(true);
+				expect(matched(want, address).size).toBe(want.kind === 'ends' || ('at' in want && want.at === 'both') || ('end' in want && want.end) ? 2 * n : n);
+				// other first and last digits, that aren't each other's either
+				const miss = (parseInt(address[0], 16) ^ 5).toString(16) + address.slice(1, -1) + (parseInt(address[39], 16) ^ 3).toString(16);
+				expect(scoreOf(want, miss)).toBeLessThan(least);
+				expect(run(want, miss)).toBe(false);
+			}
+		}
+	}
+});
+
+test('0-9 and a-f, all the way', () => {
+	const pick = (from: string) => from[random(1)[0] % from.length];
+	for (let i = 0; i < 300; i++) {
+		// which places are which, at random; the first two rounds: all the same
+		const kinds = i < 2 ? '#@'[i].repeat(40) : count(40).map(() => pick('#@?')).join('');
+		const want = exact(kinds);
+		const address = [...kinds].map((c) => pick(c === '#' ? '0123456789' : c === '@' ? 'abcdef' : '0123456789abcdef')).join('');
+		const [gpu, cpu] = [onGpu(planOf(want)), onCpu(want)];
+		// one place at a time with the other sort of digit
+		for (const at of [undefined, ...count(40)]) {
+			const other = at === undefined ? address : address.slice(0, at) + pick(/\d/.test(address[at]) ? 'abcdef' : '0123456789') + address.slice(at + 1);
+			const ok = at === undefined || kinds[at] === '?';
+			expect([scoreOf(want, other), gpu(other), cpu(other)]).toEqual([Number(ok), ok, ok]);
+		}
+	}
+	expect(1 / oddsOf(exact('#'.repeat(40)))).toBeCloseTo(1.6 ** 40, -3);
+});
+
+test('a word anywhere, at every place', () => {
+	const pick = (from: string) => from[random(1)[0] % from.length];
+	for (const word of ['c0ffee', 'dead?beef', 'xyxyxy', '0000000', '1#@#@x??x@1', 'abcdef0123456789abc', `7a${'?'.repeat(20)}#4x@@x`, '#'.repeat(25), `f${'?'.repeat(30)}12x45x`, '0123456789'.repeat(4)]) {
+		const want = anywhere(word);
+		const [gpu, cpu] = [onGpu(planOf(want)), onCpu(want)];
+		for (const at of count(41 - word.length)) {
+			const x = pick('0123456789abcdef');
+			const text = [...word].map((c) => (c === 'x' ? x : c === 'y' ? '3' : c === '#' ? pick('0123456789') : c === '@' ? pick('abcdef') : c === '?' ? pick('0123456789abcdef') : c));
+			const r = toHex(random(20));
+			const address = r.slice(0, at) + text.join('') + r.slice(at + word.length);
+			expect([scoreOf(want, address), gpu(address), cpu(address)]).toEqual([1, true, true]);
+			const places = count(word.length).filter((i) => word[i] !== '?').map((i) => at + i);
+			expect(places.every((i) => matched(want, address).has(i))).toBe(true);
+			// any one digit changed: all three have to agree on whether it's still there
+			for (const i of count(40)) {
+				const other = address.slice(0, i) + pick('0123456789abcdef') + address.slice(i + 1);
+				const is = scoreOf(want, other) === 1;
+				expect([other, gpu(other), cpu(other)]).toEqual([other, is, is]);
+			}
+		}
+		expect(sketch(want)).toHaveLength(40);
+	}
+	const address = '5aaeb6053f3e94c9b9a09f33669435e7ef1beaed';
+	expect([scoreOf(anywhere('E7Ef1B', true), address), scoreOf(anywhere('e7Ef1B', true), address), scoreOf(anywhere('e7eF1b'), address)]).toEqual([1, 0, 1]);
+	expect([...matched(anywhere('aae'), address)]).toEqual([1, 2, 3]);
+	expect(oddsOf(anywhere('c0ffee')) / (35 / 16 ** 6)).toBeCloseTo(1, 4);
+	expect(oddsOf(anywhere('c0ffee', true)) / (35 / 2 ** 29)).toBeCloseTo(1, 4);
+});
+
+test('upper and lower case', () => {
+	const address = '5aaeb6053f3e94c9b9a09f33669435e7ef1beaed';
+	expect(checksum(address)).toBe('5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed');
+	expect(scoreOf(exact('5aAe', 'Aed', true), address)).toBe(1);
+	expect(scoreOf(exact('5AAe', '', true), address)).toBe(0);
+	expect(scoreOf(exact('5AAe'), address)).toBe(1);
+	expect(oddsOf(exact('5aAe', '', true))).toBe(16 ** -4 * 2 ** -3);
+});
+
+test('typed patterns', () => {
+	const is = (text: string, want: Want) => expect([text, parsePattern(text)]).toEqual([text, { want }]);
+	is('00000000', { kind: 'zeros', n: 8 });
+	is('0x0000*', { kind: 'zeros', n: 4 });
+	is('xxxxxxxx', { kind: 'run', at: 'start', n: 8 });
+	is('xx', { kind: 'run', at: 'start', n: 2 });
+	is('...zzzz', { kind: 'run', at: 'end', n: 4 });
+	is('*zz', { kind: 'run', at: 'end', n: 2 });
+	is('zzz…zzz', { kind: 'run', at: 'both', n: 3 });
+	is('x*x', { kind: 'ends', mirror: false, n: 1 });
+	is('wxyz*wxyz', { kind: 'ends', mirror: false, n: 4 });
+	is('0x1234…abcd', exact('1234', 'abcd'));
+	is('0x wxyz ... zyxw', { kind: 'ends', mirror: true, n: 4 });
+	is('dead*beef', exact('dead', 'beef'));
+	is('0000*0000', exact('0000', '0000'));
+	is('*0000', exact('', '0000'));
+	is('dEaD*', exact('dEaD', '', true));
+	is('DEAD', exact('DEAD'));
+	is('12??56', exact('12??56'));
+	is('5aaeb6053f3e94c9b9a09f33669435e7ef1beaed', exact('5aaeb6053f3e94c9b9a09f33669435e7ef1beaed'));
+	is('dead*xxxx', exact('dead', 'xxxx'));
+	is('XYxy', exact('xyxy'));
+	is('xx*xxx', exact('xx', 'xxx'));
+	is('xxyy*xxyy', exact('xxyy', 'xxyy'));
+	is('wxyz*wxzy', exact('wxyz', 'wxzy'));
+	is('#{40}', exact('#'.repeat(40)));
+	is('0x@{4}*1{3}#', exact('@@@@', '111#'));
+	is('0{8}', { kind: 'zeros', n: 8 });
+	is('w{3}*w{3}', { kind: 'run', at: 'both', n: 3 });
+	is('dE{2}', exact('dEE', '', true));
+	is('*c0ffee*', anywhere('c0ffee'));
+	is('0x*C0FFEE*', anywhere('C0FFEE'));
+	is('...dEaD...', anywhere('dEaD', true));
+	is('*0{6}*', anywhere('000000'));
+	is('*xx*', anywhere('xx'));
+	is('*1?@#*', anywhere('1?@#'));
+	for (const text of ['', '0x', '*', '????', 'x', '*x', 'xy', 'xy*', 'x?y*z', '1*2*3', 'dead!', '0'.repeat(41), '0'.repeat(20), 'x'.repeat(20), '#{41}', '#{', '{4}', '#{4', '#{100}', '?{4}', '#*#*#', '**', '*x*', '*?*', '*a*b', 'a*b*', '*a*b*', `*${'a'.repeat(41)}*`]) expect([text, 'error' in parsePattern(text)]).toEqual([text, true]);
+	// what's shown for a pattern is what to type for it
+	for (const n of [2, 4, 8, 10])
+		for (const want of [
+			{ kind: 'zeros', n }, { kind: 'run', at: 'start', n }, { kind: 'run', at: 'end', n }, { kind: 'run', at: 'both', n },
+			{ kind: 'ends', mirror: false, n }, { kind: 'ends', mirror: true, n }, exact('dead', 'beef'), exact('1?2', ''), exact('', '1???3'), exact('xyxy', 'a?x'), exact('#@1', '@'), exact('#'.repeat(40)), exact('@'.repeat(12), '#'.repeat(9)), anywhere('c0ffee'), anywhere('dEaD', true), anywhere('#'.repeat(12)), anywhere('x??x'),
+		] as Want[])
+			is(patternText(want), want);
+});
+
+test('a search raises the bar at every match, or stops after some', async () => {
+	const slot = async (batch: Parameters<typeof cpu>[0]) => cpu(batch);
+	const engine = { kind: 'cpu', name: '', slots: [slot, slot], grain: 256, first: 4096, most: 4096, ms: 50, gentle: { slots: 1, ms: 50, rest: 0 }, lost: () => false } as const;
+	const start = (want: Want, limit?: number, until = Infinity, target = targets()[0]) => {
+		const hits: { address: string; salt: string; want: Want }[] = [];
+		const prefix = random(20);
+		const s: Search = new Search({ target, prefix, want, limit, onHit: (hit) => hits.push(hit) > until - 1 && s.pause() });
+		return { s, hits, prefix, run: () => s.run({ ...engine, slots: [...engine.slots] }) };
+	};
+	const up = start({ kind: 'zeros', n: 1 }, undefined, 3);
+	await up.run();
+	expect(up.s.done).toBe(false);
+	const lengths = up.hits.map((x) => (x.want as { n: number }).n);
+	expect(lengths).toEqual([...new Set(lengths)].toSorted((a, b) => a - b));
+	for (const { address, salt } of up.hits) {
+		expect(slowly(up.s.options.target, toBytes(salt))).toBe(address);
+		expect(salt.startsWith(toHex(up.prefix))).toBe(true);
+	}
+	const five = start({ kind: 'zeros', n: 2 }, 5);
+	await five.run();
+	expect([five.hits.length, five.s.done, five.s.running]).toEqual([5, true, false]);
+	for (const target of targets().slice(1)) {
+		const { s, hits, run } = start({ kind: 'zeros', n: 2 }, 3, undefined, target);
+		await run();
+		expect(hits).toHaveLength(3);
+		for (const { address, salt } of hits) expect([address, address.slice(0, 2)]).toEqual([slowly(s.options.target, toBytes(salt)), '00']);
+	}
+	const one = start(exact('a', 'b'), 1);
+	await one.run();
+	expect(one.hits).toHaveLength(1);
+	expect(one.hits[0].address).toMatch(/^a.*b$/);
+});
+
+test('exported salts are enough to get their addresses again', () => {
+	const want: Want = { kind: 'zeros', n: 1 };
+	const [deployer, hash, sender] = [toHex(random(20)), toHex(random(32)), random(20)];
+	const plain = random(32);
+	const locked = Uint8Array.from([...sender, 0, ...random(11)]);
+	const targets: [Target, Uint8Array][] = [
+		[{ call: 'create2', deployer: toBytes(deployer), hash: toBytes(hash) }, plain],
+		[{ call: 'create3' }, plain],
+		[{ call: 'create3', sender }, locked],
+	];
+	const list = exported(
+		targets.map(([t, salt]) => ({
+			address: addressOf(t, salt),
+			salt: toHex(salt),
+			want,
+			deployer: t.call === 'create2' ? deployer : CREATEX,
+			hash: t.call === 'create2' ? hash : '',
+			create3: t.call === 'create3' ? { sender: t.sender && toHex(t.sender) } : undefined,
+			took: { ms: 1234.5678, tries: 5 },
+			time: 0,
+		})),
+	);
+	const file = JSON.parse(JSON.stringify(list)) as { [k: string]: string }[];
+	expect(file.map((x) => x.type)).toEqual(['CREATE2', 'CREATE3', 'CREATE3']);
+	for (const x of file) {
+		const t: Target = x.type === 'CREATE2' ? { call: 'create2', deployer: toBytes(x.deployer), hash: toBytes(x.initCodeHash) } : { call: 'create3', sender: x.deployer ? toBytes(x.deployer) : undefined };
+		expect(x.address).toBe(`0x${checksum(addressOf(t, toBytes(x.salt)))}`);
+	}
+	expect([file[1].factory, file[1].deployer, file[0].factory]).toEqual([`0x${checksum(CREATEX)}`, undefined as never, undefined as never]);
+	expect(list[0]).toMatchObject({ seconds: 1.235, tried: 5, found: '1970-01-01T00:00:00.000Z' });
+});
+
+test('what a match took: without the pauses', async () => {
+	let give = false;
+	const slot = async (batch: Parameters<typeof cpu>[0]) => {
+		await new Promise((f) => setTimeout(f, 5));
+		return give ? cpu(batch) : [];
+	};
+	const engine = { kind: 'cpu', name: '', slots: [slot], grain: 256, first: 256, most: 256, ms: 5, gentle: { slots: 1, ms: 5, rest: 0 }, lost: () => false } as const;
+	const took: { ms: number; tries: number }[] = [];
+	const s: Search = new Search({ target: targets()[0], want: { kind: 'zeros', n: 1 }, limit: 1, onHit: (hit) => took.push(hit.took!) });
+	const wait = (ms: number) => new Promise((f) => setTimeout(f, ms));
+	for (let i = 0; i < 2; i++) {
+		const run = s.run({ ...engine, slots: [...engine.slots] });
+		await wait(60);
+		s.pause();
+		await run;
+		const { ms } = s;
+		await wait(1000);
+		expect(s.ms).toBe(ms);
+	}
+	give = true;
+	await s.run({ ...engine, slots: [...engine.slots] });
+	expect(took).toHaveLength(1);
+	expect(took[0].ms).toBeGreaterThanOrEqual(118);
+	expect(took[0].ms).toBeLessThan(1000);
+	expect([took[0].tries, s.done]).toEqual([s.tries, true]);
+	expect(s.ms).toBeGreaterThanOrEqual(took[0].ms);
+});
+
+test('pausing and going on at once, and gentle in the middle', async () => {
+	let [busy, most, batches] = [0, 0, 0];
+	/** each slot can only do one batch at a time */
+	const slots = [0, 1].map(() => {
+		let mine = 0;
+		return async () => {
+			expect(++mine).toBe(1);
+			most = Math.max(most, ++busy);
+			batches++;
+			await new Promise((f) => setTimeout(f, 5));
+			mine--;
+			busy--;
+			return [];
+		};
+	});
+	const engine = { kind: 'cpu', name: '', slots, grain: 256, first: 256, most: 256, ms: 5, gentle: { slots: 1, ms: 5, rest: 0 }, lost: () => false } as const;
+	let gentle = false;
+	const s = new Search({ target: targets()[0], want: { kind: 'zeros', n: 16 }, gentle: () => gentle, onHit() {} });
+	const wait = (ms: number) => new Promise((f) => setTimeout(f, ms));
+	const runs = [s.run(engine)];
+	await wait(20);
+	for (let i = 0; i < 3; i++) {
+		s.pause();
+		expect(s.running).toBe(false);
+		runs.push(s.run(engine));
+		expect(s.running).toBe(true);
+	}
+	await wait(40);
+	// the runs before are over, and that didn't stop the last one
+	await Promise.all(runs.slice(0, -1));
+	expect([s.running, most]).toEqual([true, 2]);
+	gentle = true;
+	await wait(20);
+	most = 0;
+	await wait(60);
+	expect(most).toBe(1);
+	gentle = false;
+	await wait(150);
+	expect(most).toBe(2);
+	s.pause();
+	await runs.at(-1);
+	const end = batches;
+	await wait(20);
+	expect([batches, busy]).toEqual([end, 0]);
+});

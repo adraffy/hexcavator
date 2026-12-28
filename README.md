@@ -1,0 +1,73 @@
+# Hexcavator
+
+Dig up a CREATE2 or CREATE3 salt that gives your contract the address you want, on your GPU, in the browser: **https://raffy.xyz/hexcavator/**
+
+A [CREATE2](https://eips.ethereum.org/EIPS/eip-1014) address depends on the deployer, the init code's hash and a salt. So enter the first two (or the init code itself, or an artifact of Foundry, Hardhat or solc), and it tries salts until the address has the pattern you want. Nothing leaves the browser, and it doesn't deploy anything: it gives you the code for your own script.
+
+## Patterns
+
+Type one, or pick one:
+
+| | |
+|---|---|
+| `00000000*` | zeros at the start |
+| `xxxxxxxx*` | any digit, repeated (at the start, the end or both) |
+| `wxyz*wxyz`, `wxyz*zyxw` | the same digits at both ends, or mirrored |
+| `dead*beef` | these digits; also with upper and lower case |
+| `*c0ffee*` | these digits, anywhere: 35 times as likely as at the start for 6 of them |
+| `12??56*`, `dead*xxxx`, `xyxyxy*` | `?` is any digit, `g`-`z` are any digit too, but the same letter is the same digit each time |
+| `####*`, `@@@@*`, `#{40}` | `#` is 0-9, `@` is a-f; `{40}` is 40 of it, so that's an address without letters (1 in 146 million) |
+| zero bytes | the most `00` bytes, wherever they are |
+
+A length is the least: 8 zeros is 8 or more. After a match it looks for a longer one until you pause, or stops after as many as you say. What was found stays in the browser, and can be exported as JSON.
+
+## CREATE2 or CREATE3
+
+| | CREATE2 | CREATE3 |
+|---|---|---|
+| the address depends on | the salt, the deployer, the init code | the salt, and who deploys it if it's locked |
+| so the contract can change after digging | no | yes |
+| hashes per salt | 1 | 3 |
+
+CREATE3 is done with [CreateX](https://github.com/pcaversaccio/createx) (`0xba5Ed099633D3B313e4D5F7bdc1305d3c28ba5Ed`, `deployCreate3`). Its salts are locked to one address unless you choose otherwise: they start with it and a zero byte. Without that, anyone who sees a salt can deploy something else at its address, on every chain where you haven't yet.
+
+## Deployers
+
+For CREATE2, any contract that uses the salt as it is. For these it also gives you the Solidity (for a forge script) and the `cast` command:
+
+- `0x4e59b44847b379578588920cA78FbF26c0B4956C`: the deterministic deployment proxy (Foundry's default)
+- `0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7`: Safe's singleton factory
+- `0x0000000000FFe8B47B3e2130213B802212439497`: ImmutableCreate2Factory. Its salts start with the sender's address, or 20 zero bytes for anyone
+
+Not CreateX, which hashes the salt first: that's only for CREATE3.
+
+## Speed
+
+| Apple A18 Pro, salts per second | CREATE2 | CREATE3 |
+|---|---|---|
+| GPU | 92 million | 28 million |
+| CPU, 6 cores | 14 million | 4.5 million |
+
+So 8 zeros take 47 seconds on average with CREATE2, and each one more takes 16 times longer. Every pattern is as fast as the others: testing an address is nothing next to hashing it.
+
+- WGSL has no 64-bit integers, so keccak's lanes are bit-interleaved: a 64-bit rotation is two 32-bit ones. That's 1.4x faster than pairs of 32-bit halves.
+- What's the same for every salt (most of the first round) is worked out once, and only the part of the last round that the pattern reads is.
+- Rounds are in a loop: unrolled, the shader is 1.5x slower.
+- Without WebGPU, a worker per core runs [@adraffy/keccak256](https://github.com/adraffy/keccak256) (to try that: `?cpu`).
+
+Every salt the GPU finds is hashed again with @adraffy/keccak256, which is formally verified, before you see it.
+
+## Development
+
+```bash
+bun install
+bun run dev
+bun run test
+bun run lint
+bun run build
+bun run deploy  # to the user@host:/path/ in deploy.local
+```
+
+## License
+
+[MIT](LICENSE)
