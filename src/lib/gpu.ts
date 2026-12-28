@@ -3,6 +3,7 @@
 import type { Engine, Slot } from './engine';
 import { planOf } from './patterns';
 import { CAP, interleave, layoutOf, LOOP, NONCE, PARAMS, type Plan, Q0, wgsl, WORKGROUP } from './shader';
+import { sleep } from './sleep';
 
 /** the spec's GPUBufferUsage and GPUMapMode (TypeScript doesn't have them) */
 const [MAP_READ, COPY_SRC, COPY_DST, UNIFORM, STORAGE] = [0x1, 0x4, 0x8, 0x40, 0x80];
@@ -45,6 +46,17 @@ export async function openGpu(): Promise<Engine> {
 		return p;
 	};
 
+	// Firefox only looks for what's finished every 100 ms, or when more is submitted: so submit nothing, often, while there's
+	// something to wait for (https://bugzilla.mozilla.org/show_bug.cgi?id=1870699: fixed in December 2026, so this can go once that's out)
+	const slow = navigator.userAgent.includes('Firefox/');
+	let waiting = 0;
+	const nudge = async () => {
+		while (waiting && !lost) {
+			await sleep(4);
+			device.queue.submit([]);
+		}
+	};
+
 	const size = 4 * (1 + CAP);
 	const slot = (): Slot => {
 		const uniform = device.createBuffer({ size: PARAMS * 4, usage: UNIFORM | COPY_DST });
@@ -72,7 +84,12 @@ export async function openGpu(): Promise<Engine> {
 			pass.end();
 			encoder.copyBufferToBuffer(hits, 0, read, 0, size);
 			device.queue.submit([encoder.finish()]);
-			await read.mapAsync(READ);
+			if (!waiting++ && slow) void nudge();
+			try {
+				await read.mapAsync(READ);
+			} finally {
+				waiting--;
+			}
 			const [found, ...nonces] = new Uint32Array(read.getMappedRange());
 			read.unmap();
 			return nonces.slice(0, found);
@@ -82,8 +99,9 @@ export async function openGpu(): Promise<Engine> {
 	return {
 		kind: 'gpu',
 		name: description || [vendor, architecture].filter(Boolean).join(' ') || 'GPU',
-		// two: one is queued while the other's hits are read
-		slots: [slot(), slot()],
+		// two would do to keep it busy, if the browser said right away that one's finished: with more, waiting to hear of it (up to
+		// 100 ms, see above) doesn't look like work, which would keep the batches small
+		slots: [slot(), slot(), slot(), slot()],
 		grain: GRAIN,
 		first: GRAIN * 256,
 		// (as many workgroups as a dispatch can have)

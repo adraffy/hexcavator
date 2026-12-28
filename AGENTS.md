@@ -37,6 +37,7 @@ Guidance for coding agents working on this repo.
 - **Links are out there**: `readLink` has to keep reading what `linkOf` has written.
 - **Every match is hashed again on the CPU** (`Search.check`) before it's shown. Keep it that way.
 - **Measure before changing the shader** (`test/speed.html`), with nothing else on the GPU. Speeds in the README are measured. They drift by 5-10% as the GPU warms up, so compare two shaders in short turns, one right after the other.
+- **Firefox hears of finished batches late** (every 100 ms, until its bug 1870699's fix is out): with two in the queue that looked like work, and an M4 Max did 12 MH/s instead of 350. So there are four, and `gpu.ts` submits nothing every 4 ms there. Batches are sized by how long they take to come back, so think of that when changing `slots` or `ms`.
 - **Tried, and not faster** (Apple A18 Pro): other workgroup sizes and salts per invocation; more or longer batches in the queue; the round constants in pairs; 2 rounds per turn of the loop (-5%); working out what depends on the nonce's high half once per invocation (-3%); round 2 apart from the loop, to work out some of it before (-4%).
 - `src/lib/{theme,clipboard}.ts` and `src/components/{Row,tones,CopyButton,ThemeToggle,Choice}` come from the ens-resolver and ensprite repos, as does the look. Every color needs light and dark.
 - `bun run deploy` builds and rsyncs `dist/` to what's in `deploy.local`, which isn't in git (`user@host:/path/`). **Ask before deploying.**
