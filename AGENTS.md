@@ -17,6 +17,7 @@ Guidance for coding agents working on this repo.
 | `src/lib/wallets.ts` | the browser's wallets (EIP-6963), only for `UseMyAddress` |
 | `src/lib/snippets.ts` | the code to deploy with what was found |
 | `src/lib/exported.ts` | what was found, as a JSON file |
+| `src/lib/link.ts` | the pattern and what's deployed, in the address after the `#` |
 | `src/lib/useSearch.ts`, `useSaved.ts` | the search, the settings and the salts found, for React |
 | `src/components/` | `Dig` (the search), `Pattern`, `Contract`, `Salts` (what was found, and the code to use it) |
 | `test/engine.test.ts` | the shader, run as JavaScript, and the CPU's miner, against `reference.ts` and brute force |
@@ -31,6 +32,7 @@ Guidance for coding agents working on this repo.
 - **The first message's length says what's searched** (`layoutOf`): 85 bytes for CREATE2, 64 or 32 for CREATE3 (locked or not), whose other two hashes are chained in the shader and in `cpu.ts`. The tests run all three.
 - **No plain CREATE**: it was tried and taken out. Its nonces cost a transaction each, so there's nothing to dig.
 - **The snippets** were each run with forge and cast against the factories' real code. Do that again after changing one.
+- **Links are out there**: `readLink` has to keep reading what `linkOf` has written.
 - **Every match is hashed again on the CPU** (`Search.check`) before it's shown. Keep it that way.
 - **Measure before changing the shader** (`test/speed.html`), with nothing else on the GPU. Speeds in the README are measured. They drift by 5-10% as the GPU warms up, so compare two shaders in short turns, one right after the other.
 - **Tried, and not faster** (Apple A18 Pro): other workgroup sizes and salts per invocation; more or longer batches in the queue; the round constants in pairs; 2 rounds per turn of the loop (-5%); working out what depends on the nonce's high half once per invocation (-3%); round 2 apart from the loop, to work out some of it before (-4%).

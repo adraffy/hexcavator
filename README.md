@@ -19,6 +19,13 @@ It tries salts until the address has the pattern you want. Nothing leaves the br
 
 A length is the least: 8 zeros is 8 or more. After a match it looks for a longer one until you pause, or stops after as many as you say. What was found stays in the browser, and can be exported as JSON.
 
+The address bar has the pattern and what the address depends on, so to share a search, copy the link. That's all after the `#`, which browsers don't send to the server. With a CREATE3 deployer in it, someone else can dig for you, and only you can use what they find:
+
+```
+https://raffy.xyz/hexcavator/#p=*c0ffee*&create3=0x…
+https://raffy.xyz/hexcavator/#p=dead*beef&create2=0x…&hash=0x…
+```
+
 ## CREATE2 or CREATE3
 
 | | CREATE2 | CREATE3 |

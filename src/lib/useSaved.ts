@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { EXAMPLE, FACTORIES } from './contract';
 import type { Target } from './create2';
+import { readLink } from './link';
 import type { Kind, Want } from './patterns';
 import type { Hit } from './search';
 
@@ -87,7 +88,8 @@ const SETTINGS = 'hexcavator.settings';
 export function useSettings(): [Settings, (patch: Partial<Settings>) => void] {
 	const [settings, setSettings] = useState<Settings>(() => {
 		const s = (load(SETTINGS) ?? {}) as Partial<Settings>;
-		return { ...DEFAULTS, ...s, call: s.call === 'create3' ? 'create3' : 'create2', wants: { ...DEFAULTS.wants, ...s.wants } };
+		const saved: Settings = { ...DEFAULTS, ...s, call: s.call === 'create3' ? 'create3' : 'create2', wants: { ...DEFAULTS.wants, ...s.wants } };
+		return { ...saved, ...readLink(location.hash, saved).patch };
 	});
 	const patch = useCallback(
 		(patch: Partial<Settings>) =>

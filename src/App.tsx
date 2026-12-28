@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { keccak256 } from '@adraffy/keccak256';
 import { CpuIcon, ZapIcon } from 'lucide-react';
 import { Contract } from '@/components/Contract';
 import { Dig } from '@/components/Dig';
@@ -8,8 +7,9 @@ import { GitHubIcon } from '@/components/GitHubIcon';
 import { Pattern } from '@/components/Pattern';
 import { Salts } from '@/components/Salts';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { factoryAt, readAddress, readDeployer, readHex, readInitCode, requiredPrefix } from '@/lib/contract';
-import { CREATEX, toBytes, toHex } from '@/lib/create2';
+import { factoryAt, initCodeHash, readAddress, readDeployer, readHex, readInitCode, requiredPrefix } from '@/lib/contract';
+import { CREATEX, toBytes } from '@/lib/create2';
+import { linkOf, readLink } from '@/lib/link';
 import { parsePattern } from '@/lib/patterns';
 import { MAX_PREFIX } from '@/lib/search';
 import { type Found, speedKey, useFound, useSettings } from '@/lib/useSaved';
@@ -34,10 +34,8 @@ export function App() {
 	const sender = useMemo(() => (settings.locked ? readAddress(settings.sender, 'The deployer') : { hex: '' }), [settings.locked, settings.sender]);
 	const deployer = useMemo(() => readDeployer(settings.deployer), [settings.deployer]);
 	const code = useMemo(() => readInitCode(settings.code, settings.args), [settings.code, settings.args]);
-	const contract = useMemo(
-		() => (settings.given === 'hash' ? readHex(settings.hash, 'The hash', 32) : code.error ? code : { hex: toHex(keccak256(toBytes(code.hex))) }),
-		[settings.given, settings.hash, code],
-	);
+	const codeHash = useMemo(() => initCodeHash(settings.code, settings.args), [settings.code, settings.args]);
+	const contract = useMemo(() => (settings.given === 'hash' ? readHex(settings.hash, 'The hash', 32) : codeHash ? { hex: codeHash } : code), [settings.given, settings.hash, code, codeHash]);
 	const factory = factoryAt(settings.deployer);
 	const prefix = useMemo(() => {
 		const read = readHex(settings.prefix, 'The start of the salt');
@@ -46,7 +44,7 @@ export function App() {
 		return read;
 	}, [settings.prefix, factory]);
 	const want = settings.wants[settings.kind];
-	const [typed, setTyped] = useState<string>();
+	const [typed, setTyped] = useState(() => readLink(location.hash, settings).typed);
 	const wrong = create3 ? sender.error : (deployer.error ?? contract.error ?? prefix.error);
 	const blocked = !!wrong || (typed !== undefined && 'error' in parsePattern(typed));
 
@@ -73,7 +71,25 @@ export function App() {
 		}));
 	};
 
-	const codeHash = useMemo(() => (code.error ? undefined : toHex(keccak256(toBytes(code.hex)))), [code]);
+	// ---- the address bar has it all, and follows it (not at every step of a slider: browsers limit how often)
+	useEffect(() => {
+		const id = setTimeout(() => {
+			const link = linkOf(settings, codeHash);
+			if (location.hash !== link) history.replaceState(null, '', link);
+		}, 200);
+		return () => clearTimeout(id);
+	}, [settings, codeHash]);
+	// another link, in the same tab
+	useEffect(() => {
+		const onHash = () => {
+			const { patch, typed } = readLink(location.hash, latest.current);
+			pause();
+			set(patch);
+			setTyped(typed);
+		};
+		window.addEventListener('hashchange', onHash);
+		return () => window.removeEventListener('hashchange', onHash);
+	}, [pause, set]);
 
 	return (
 		<div className="mx-auto flex min-h-svh w-full max-w-6xl flex-col gap-4 p-4 pb-2 sm:p-8 sm:pb-3">

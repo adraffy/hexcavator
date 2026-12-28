@@ -5,9 +5,11 @@ import { keccak256 } from '@adraffy/keccak256';
 import { addressOf, checksum, create2, CREATEX, createMessage, messageOf, proxyMessage, type Target, toBytes, toHex } from '../src/lib/create2';
 import { type KeccakExports, miner } from '../src/lib/cpu';
 import { exported } from '../src/lib/exported';
+import { linkOf, readLink } from '../src/lib/link';
 import { paramsOf } from '../src/lib/gpu';
 import { lengths, matched, oddsOf, parsePattern, patternText, planOf, scoreOf, sketch, testOf, type Want } from '../src/lib/patterns';
 import { Search } from '../src/lib/search';
+import type { Settings } from '../src/lib/useSaved';
 import { HELPERS, interleave, keccakSource, NONCE, type Plan, roundConstants, testParams, wordSource } from '../src/lib/shader';
 import { keccak256 as reference } from './reference';
 
@@ -314,6 +316,50 @@ test('a search raises the bar at every match, or stops after some', async () => 
 	await one.run();
 	expect(one.hits).toHaveLength(1);
 	expect(one.hits[0].address).toMatch(/^a.*b$/);
+});
+
+test('links: what one has is what was searched for, and nothing else changes', () => {
+	const [a, b] = [`0x${checksum(toHex(random(20)))}`, `0x${checksum(toHex(random(20)))}`];
+	const settings = (more: Partial<Settings> = {}, want: Want = { kind: 'zeros', n: 6 }): Settings => {
+		const wants: Settings['wants'] = {
+			zeros: { kind: 'zeros', n: 3 }, run: { kind: 'run', at: 'start', n: 3 }, ends: { kind: 'ends', mirror: false, n: 3 }, bytes: { kind: 'bytes', n: 3 },
+			exact: { kind: 'exact', start: '123', end: '', matchCase: false },
+		};
+		return { call: 'create2', locked: true, sender: a, deployer: b, given: 'code', code: '0x6001', args: '', hash: '', prefix: '', after: 'stop', limit: 7, gentle: true, speeds: { x: 1 }, ...more, kind: want.kind, wants: { ...wants, [want.kind]: want } };
+	};
+	const codeHash = toHex(keccak256(toBytes('6001')));
+	const link = (s: Settings) => linkOf(s, s.code === '0x6001' ? codeHash : undefined);
+	const wants: Want[] = [
+		{ kind: 'zeros', n: 8 }, { kind: 'run', at: 'both', n: 4 }, { kind: 'ends', mirror: true, n: 4 }, { kind: 'bytes', n: 5 },
+		exact('dead', 'beef'), exact('dEaD', '', true), exact('DEAD', '', true), exact('#'.repeat(40)), exact('1?2', '@#x?x'), anywhere('c0ffee'), anywhere('C0FFEE', true), anywhere('@'.repeat(12)),
+	];
+	const setups: Partial<Settings>[] = [{}, { prefix: a }, { given: 'hash', hash: `0x${'ab'.repeat(32)}` }, { given: 'hash', hash: '0xnope' }, { given: 'hash' }, { deployer: '' }, { deployer: 'a b&c=d#e' }, { code: '0x600' }, { call: 'create3' }, { call: 'create3', locked: false }, { call: 'create3', sender: '' }];
+	const theirs = settings({ deployer: a, sender: b, code: '0x6002', prefix: '0x99', limit: 2, gentle: false }, { kind: 'zeros', n: 1 });
+	for (const want of wants)
+		for (const setup of setups) {
+			const s = settings(setup, want);
+			const at = link(s);
+			expect(new URL(at, 'https://raffy.xyz/hexcavator/').hash).toBe(at);
+			// a reload changes nothing
+			const own = readLink(at, s);
+			expect([{ ...s, ...own.patch }, own.typed]).toEqual([s, undefined]);
+			// someone else has the same search then, and the rest as it was
+			const t = { ...theirs, ...readLink(at, theirs).patch };
+			expect(t.wants[t.kind]).toEqual(want);
+			expect(t.call).toBe(s.call);
+			if (s.call === 'create3') expect([t.locked, t.locked ? t.sender : '']).toEqual([s.locked, s.locked ? s.sender : '']);
+			else expect([t.deployer, t.prefix]).toEqual([s.deployer, s.prefix]);
+			if (s.call === 'create2' && s.code === '0x6001') expect([t.given, t.hash]).toEqual(['hash', s.given === 'hash' ? s.hash : `0x${codeHash}`]);
+			expect([t.code, t.limit, t.after, t.gentle, t.speeds]).toEqual([theirs.code, theirs.limit, theirs.after, theirs.gentle, theirs.speeds]);
+			if (s.code === '0x6001') expect(link(t)).toBe(at);
+		}
+	expect(link(settings({ call: 'create3' }, anywhere('c0ffee')))).toBe(`#p=*c0ffee*&create3=${a}`);
+	expect(link(settings({ call: 'create3', locked: false }, exact('dEaD', '', true)))).toBe('#p=dEaD*&create3=anyone');
+	expect(link(settings({ call: 'create3', locked: false }, exact('DEAD', '', true)))).toBe('#p=DEAD*&case=1&create3=anyone');
+	expect(link(settings({}, exact('dead', 'beef')))).toBe(`#p=dead*beef&create2=${b}&hash=0x${codeHash}`);
+	// other links, and broken ones: an entry that's wrong is shown, what isn't one does nothing
+	for (const [text, patch, typed] of [['', {}], ['#', {}], ['#hello', {}], ['#p=1*2*3', {}, '1*2*3'], ['#bytes=99', {}], ['#bytes=x', {}], ['#p=%zz', {}, '%zz'], ['#create3=anyone', { call: 'create3', locked: false }], ['#create3=', { call: 'create3', locked: true, sender: '' }]] as [string, object, string?][])
+		expect([text, readLink(text, theirs)]).toEqual([text, { patch, typed }]);
 });
 
 test('exported salts are enough to get their addresses again', () => {

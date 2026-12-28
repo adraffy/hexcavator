@@ -1,6 +1,7 @@
 // What's entered about the contract: its init code, and who deploys it.
 
-import { checksum, CREATEX } from './create2';
+import { keccak256 } from '@adraffy/keccak256';
+import { checksum, CREATEX, toBytes, toHex } from './create2';
 
 /** `raw`: takes the salt and the init code as calldata; else a function */
 export type Factory = { name: string; address: string; call: 'raw' | 'safeCreate2' | 'deployCreate3'; about: string };
@@ -62,6 +63,12 @@ export function readInitCode(text: string, args: string): { hex: string; error?:
 	const hex = code.hex + rest.hex;
 	if (hex.length / 2 > MAX_INIT_CODE) return { hex: '', error: `The init code is too long: ${(hex.length / 2).toLocaleString('en')} bytes, more than ${MAX_INIT_CODE.toLocaleString('en')}` };
 	return { hex };
+}
+
+/** 64 digits, if the init code is right */
+export function initCodeHash(text: string, args: string): string | undefined {
+	const code = readInitCode(text, args);
+	return code.error ? undefined : toHex(keccak256(toBytes(code.hex)));
 }
 
 /** the init code in an artifact of Foundry, Hardhat or solc, else the text as it is */
