@@ -1,5 +1,6 @@
 // What gets deployed how, and by whom: all that an address depends on, besides the salt.
 
+import { TriangleAlertIcon } from 'lucide-react';
 import { Choice } from '@/components/Choice';
 import { CopyButton } from '@/components/CopyButton';
 import { Field, Problem } from '@/components/Field';
@@ -56,21 +57,28 @@ export function Contract({
 			}
 		>
 			<fieldset disabled={disabled} className="grid min-w-0 gap-4 px-3 pt-1 pb-4">
-				<p className="text-sm text-muted-foreground">
-					{s.call === 'create3' ? (
-						<>
-							The address depends {s.locked ? <>on the <Part>deployer</Part> and</> : 'only on'} the {SALT}. The contract can still change. Digging takes <strong className="font-semibold text-orange-700 dark:text-orange-400">3x</strong> longer. Uses{' '}
-							<a href="https://createx.rocks/" target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-3 hover:decoration-2">
-								{CREATE3.name}
-							</a>
-							, which is {CREATE3.about}.
-						</>
-					) : (
-						<>
-							The address depends on the <Part>deployer</Part>, the <Part>init code</Part> and the {SALT}.
-						</>
+				<div className="grid gap-1.5">
+					<p className="text-sm text-muted-foreground">
+						{s.call === 'create3' ? (
+							<>
+								The address depends {s.locked ? <>on the <Part>deployer</Part> and</> : 'only on'} the {SALT}. The contract can still change. Uses{' '}
+								<a href="https://createx.rocks/" target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-3 hover:decoration-2">
+									{CREATE3.name}
+								</a>
+								, which is {CREATE3.about}.
+							</>
+						) : (
+							<>
+								The address depends on the <Part>deployer</Part>, the <Part>init code</Part> and the {SALT}.
+							</>
+						)}
+					</p>
+					{s.call === 'create3' && (
+						<p className="flex items-center gap-1.5 text-sm text-amber-800 dark:text-amber-300">
+							<TriangleAlertIcon className="size-4 shrink-0" /> Digging takes 3x longer.
+						</p>
 					)}
-				</p>
+				</div>
 				<hr className="-mx-3" />
 
 				{s.call === 'create3' && (

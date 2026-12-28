@@ -18,6 +18,7 @@ const KINDS: [kind: Kind, name: string, about: string][] = [
 	['exact', 'Custom', 'Anything else you type above'],
 ];
 
+const Strong = ({ children }: { children: string }) => <strong className="font-semibold text-foreground">{children}</strong>;
 const Chip = ({ children }: { children: string }) => <code className="rounded border bg-muted px-1 py-px font-medium whitespace-nowrap text-foreground">{children}</code>;
 
 export function Pattern({
@@ -147,7 +148,7 @@ export function Pattern({
 				{/* (the only one that can't be typed, so that nothing above explains it) */}
 				{want.kind === 'bytes' && (
 					<p className="text-xs leading-5 text-muted-foreground">
-						Finds addresses with many <Chip>00</Chip> bytes, in any position. They save gas when the address is used in a contract call: a zero byte costs 4 gas, any other byte costs 16.
+						Finds addresses with many <Chip>00</Chip> bytes, in any position. They save gas when the address is used in a contract call: a zero byte costs <Strong>4 gas</Strong>, any other byte costs <Strong>16 gas</Strong>.
 					</p>
 				)}
 			</fieldset>
