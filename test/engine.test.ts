@@ -117,9 +117,9 @@ test('the shader hashes like the reference', () => {
 	}
 });
 
-// (one each, to run at the same time)
-for (const [which, name] of ['CREATE2', 'locked CREATE3', 'open CREATE3'].entries()) test(`GPU and CPU find every match, no others, and as many as the odds say: ${name}`, () => {
-	for (const want of [
+// (in parts, to run at the same time)
+for (const [which, name] of ['CREATE2', 'locked CREATE3', 'open CREATE3'].entries()) for (const half of [1, 2]) test(`GPU and CPU find every match, no others, and as many as the odds say: ${name}, half ${half}`, () => {
+	const wants = [
 		{ kind: 'zeros', n: 1 }, { kind: 'zeros', n: 2 },
 		{ kind: 'run', at: 'start', n: 2 }, { kind: 'run', at: 'start', n: 3 }, { kind: 'run', at: 'end', n: 2 }, { kind: 'run', at: 'end', n: 3 }, { kind: 'run', at: 'both', n: 2 },
 		{ kind: 'ends', mirror: false, n: 1 }, { kind: 'ends', mirror: false, n: 2 }, { kind: 'ends', mirror: false, n: 3 },
@@ -130,7 +130,8 @@ for (const [which, name] of ['CREATE2', 'locked CREATE3', 'open CREATE3'].entrie
 		exact('#'), exact('', '@'), exact('@@#', '#@'), exact('1#?x????@', 'x#'), exact('######??#####?######', '???????'), exact('????????????????????????@#@'),
 		anywhere('7'), anywhere('a7'), anywhere('00'), anywhere('c0F'), anywhere('abab'), anywhere('xxx'), anywhere('xyxy'), anywhere('0xx0'), anywhere('a??b'), anywhere(`e${'?'.repeat(20)}e`), anywhere(`x${'?'.repeat(37)}x`), anywhere(`1${'?'.repeat(38)}2`),
 		anywhere('#'.repeat(9)), anywhere('@@@@@'), anywhere('#@#@#@#@'), anywhere('5#@?f'), anywhere('@x??x#'),
-	] as Want[]) {
+	] as Want[];
+	for (const want of wants.filter((_, i) => i % 2 === half - 1)) {
 		const target = targets()[which];
 		const s = search(want, target);
 		const N = target.call === 'create2' ? 20000 : 5000;

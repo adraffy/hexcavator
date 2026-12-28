@@ -329,23 +329,32 @@ function needsOf(word: string): Need[] {
 
 /** all the places at once: shifted by `i` digits, a word has what's `i` places after each. What differs from what's needed is or'ed together, and it's where nothing does */
 function anywherePlan(w: Exact): Plan {
-	const needs = needsOf(w.start.toLowerCase());
-	const tests = range(0, 3).flatMap((k) => {
-		const places = range(16 * k, Math.min(16 * k + 16, 41 - w.start.length)).reduce((all, i) => all | (1 << (2 * (i % 16))), 0);
-		if (!places) return [];
-		const after = (name: string, i: number) => {
-			const [word, shift] = [k + (i >> 4), 2 * (i % 16)];
-			if (!shift) return `${name}${word}`;
-			return word > 1 ? `(${name}2 >> ${shift}u)` : `((${name}${word} >> ${shift}u) | (${name}${word + 1} << ${32 - shift}u))`;
-		};
-		const differs = needs.flatMap((x) => {
-			if ('j' in x) return ['a', 'b'].map((name) => `(${after(name, x.i)} ^ ${after(name, x.j)})`);
-			if ('letter' in x) return [`(${after('c', x.i)} ^ ${hex(x.letter ? 0xaaaaaaaa : 0)})`];
-			return interleave(x.digit, 0).map((bits, i) => `(${after('ab'[i], x.i)} ^ ${hex(bits * 0x55555555)})`);
+	const found = (needs: Need[]) => {
+		const tests = range(0, 3).flatMap((k) => {
+			const places = range(16 * k, Math.min(16 * k + 16, 41 - w.start.length)).reduce((all, i) => all | (1 << (2 * (i % 16))), 0);
+			if (!places) return [];
+			const after = (name: string, i: number) => {
+				const [word, shift] = [k + (i >> 4), 2 * (i % 16)];
+				if (!shift) return `${name}${word}`;
+				return word > 1 ? `(${name}2 >> ${shift}u)` : `((${name}${word} >> ${shift}u) | (${name}${word + 1} << ${32 - shift}u))`;
+			};
+			const differs = needs.flatMap((x) => {
+				if ('j' in x) return ['a', 'b'].map((name) => `(${after(name, x.i)} ^ ${after(name, x.j)})`);
+				if ('letter' in x) return [`(${after('c', x.i)} ^ ${hex(x.letter ? 0xaaaaaaaa : 0)})`];
+				return interleave(x.digit, 0).map((bits, i) => `(${after('ab'[i], x.i)} ^ ${hex(bits * 0x55555555)})`);
+			});
+			return [`(clear(${differs.join(' | ')}) & ${hex(places)})`];
 		});
-		return [`(clear(${differs.join(' | ')}) & ${hex(places)})`];
-	});
-	const test = `(${tests.join(' | ')}) != 0u`;
+		return `(${tests.join(' | ')}) != 0u`;
+	};
+	const needs = needsOf(w.start.toLowerCase());
+	// the first 4 digits (or as much of something else), then all of it: few salts get that far, and a GPU's threads do it together
+	let first = 0;
+	for (let bits = 0; first < needs.length && bits < 16; first++) {
+		const x = needs[first];
+		bits += 'letter' in x ? -Math.log2(x.letter ? 6 / 16 : 10 / 16) : 4;
+	}
+	const test = [...(first < needs.length ? [found(needs.slice(0, first))] : []), found(needs)].join(' && ');
 	return { key: `anywhere ${test}`, words: [...new Set(test.match(/\b[abc][012]\b/g))], test, q: [], strict: !w.matchCase };
 }
 

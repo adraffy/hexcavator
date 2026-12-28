@@ -46,7 +46,7 @@ Not CreateX, which hashes the salt first: that's only for CREATE3.
 | GPU | 92 million | 28 million |
 | CPU, 6 cores | 14 million | 4.5 million |
 
-So 8 zeros take 47 seconds on average with CREATE2, and each one more takes 16 times longer. Every pattern is as fast as the others: testing an address is nothing next to hashing it.
+So 8 zeros take 47 seconds on average with CREATE2, and each one more takes 16 times longer. Every pattern is about as fast as the others, as testing an address is nothing next to hashing it: a word anywhere is 1-3% slower.
 
 - WGSL has no 64-bit integers, so keccak's lanes are bit-interleaved: a 64-bit rotation is two 32-bit ones. That's 1.4x faster than pairs of 32-bit halves.
 - What's the same for every salt (most of the first round) is worked out once, and only the part of the last round that the pattern reads is.

@@ -32,7 +32,8 @@ Guidance for coding agents working on this repo.
 - **No plain CREATE**: it was tried and taken out. Its nonces cost a transaction each, so there's nothing to dig.
 - **The snippets** were each run with forge and cast against the factories' real code. Do that again after changing one.
 - **Every match is hashed again on the CPU** (`Search.check`) before it's shown. Keep it that way.
-- **Measure before changing the shader** (`test/speed.html`), with nothing else on the GPU. Speeds in the README are measured.
+- **Measure before changing the shader** (`test/speed.html`), with nothing else on the GPU. Speeds in the README are measured. They drift by 5-10% as the GPU warms up, so compare two shaders in short turns, one right after the other.
+- **Tried, and not faster** (Apple A18 Pro): other workgroup sizes and salts per invocation; more or longer batches in the queue; the round constants in pairs; 2 rounds per turn of the loop (-5%); working out what depends on the nonce's high half once per invocation (-3%); round 2 apart from the loop, to work out some of it before (-4%).
 - `src/lib/{theme,clipboard}.ts` and `src/components/{Row,tones,CopyButton,ThemeToggle,Choice}` come from the ens-resolver and ensprite repos, as does the look. Every color needs light and dark.
 - `bun run deploy` builds and rsyncs `dist/` to what's in `deploy.local`, which isn't in git (`user@host:/path/`). **Ask before deploying.**
 - Small, descriptive commits. Only commit, push or deploy when asked.
