@@ -18,11 +18,12 @@ Guidance for coding agents working on this repo.
 | `src/lib/wallets.ts` | the browser's wallets (EIP-6963), only for `UseMyAddress` |
 | `src/lib/snippets.ts`, `highlight.ts` | the code to deploy with what was found, and its colors |
 | `src/lib/exported.ts` | what was found, as a JSON file |
-| `src/lib/link.ts` | the pattern and what's deployed, in the address after the `#` |
-| `src/lib/useSearch.ts`, `useSaved.ts` | the search, the settings and the salts found, for React |
+| `src/lib/link.ts` | the pattern, a hook's flags and what's deployed, in the address after the `#` |
+| `src/lib/useSearch.ts`, `useSaved.ts` | the search, the settings (`wantOf`: what they say to search for) and the salts found, for React |
 | `src/lib/title.ts`, `useAwake.ts` | how it's going in the tab's title, and no sleep while it digs |
+| `src/lib/format.ts` | numbers, speeds, times and chances as text |
 | `src/lib/miner.ts` | draws the miner, frame by frame, on a small canvas |
-| `src/components/` | `Dig` (the search), `Pattern`, `Hook` (its box in `Pattern`), `Contract`, `Salts` (what was found, and the code to use it), `Miner` (the pixels beside the title, who digs while a search does, and one block on load and at a click) |
+| `src/components/` | `Dig` (the search), `Pattern`, `Hook` (its box in `Pattern`), `Contract`, `Salts` (what was found, and the code to use it), `Digits` (an address, with what matters pointed out), `Miner` (the pixels beside the title, who digs while a search does, and one block on load and at a click) |
 | `test/engine.test.ts` | the shader, run as JavaScript, and the CPU's miner, against `reference.ts` and brute force |
 | `test/speed.html` | the engines without the page, in `bun run dev` |
 | `test/miner-gif.ts` | makes `docs/miner.gif` for the README, with `miner.ts`: `bun test/miner-gif.ts` after changing how he looks |
@@ -30,9 +31,9 @@ Guidance for coding agents working on this repo.
 
 ## Rules
 
-- **Bun only**: `bun run dev`, `bun run test`, `bun run lint`, `bun run build`. Before finishing a change the last three must be clean, and check it in the browser: the tests can't run WebGPU. Most of the tests' time is the brute force, one test per kind of salt: run those next to each other with `-t`.
-- **A pattern is in four places** in `patterns.ts`: `scoreOf` (the truth), `planOf`, `testOf` and `oddsOf`. The tests hold them together: add new ones to the brute force list there.
-- **A word anywhere** (`*c0ffee*`) is `exact` with `anywhere`: `anywherePlan` tests every place at once, from words with all digits in order (`WORDS` in `shader.ts`). Its odds are an estimate, as places overlap.
+- **Bun only**: `bun run dev`, `bun run test`, `bun run lint`, `bun run build`. Before finishing a change the last three must be clean, and check it in the browser: the tests can't run WebGPU. Most of the tests' time is the brute force (two halves for each kind of salt, and one for hooks): run those next to each other with `-t`, about 4 at a time.
+- **A pattern is in four places** in `patterns.ts`: `scoreOf` (the truth), `planOf`, `testOf` and `oddsOf`. The tests hold them together: add new ones to the brute force list there, and to the one with hooks, whose odds are apart (`hookOdds`).
+- **A word anywhere** (`*c0ffee*`) is `exact` with `anywhere`: `anywherePlan` tests every place at once, from words with all digits in order (`WORDS` in `shader.ts`). Its odds are an estimate, as places overlap: up to 4% too low, or 8% with a hook, for easy ones. The tests allow for that (`within`), only there.
 - **Several at once** (`dead*, beef*`) are `any`, of anything that can be typed: their plans' tests or'ed together, with `q` written into the code. In the settings they're what Custom has (`rowOf`).
 - **A Uniswap v4 hook** is `hook` on any `Want`: its flags, the last 14 bits. Every function in `patterns.ts` has that apart, on top, so that without it nothing is different, not even the shader: keep it that way. A pattern that needs other digits there has no odds (`clashOf`), and can't be dug.
 - **A plan's test is WGSL that is also JavaScript** once `u` suffixes and `let` are gone, for the tests. `strict` says that it's all of the pattern: then a match that fails on the CPU is an error, not something to skip.

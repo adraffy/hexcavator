@@ -20,11 +20,13 @@ It tries salts until the address has the pattern you want. Nothing leaves the br
 | `12??56*`, `dead*xxxx`, `xyxyxy*` | `?` is any digit, `g`-`z` are any digit too, but the same letter is the same digit each time |
 | `####*`, `@@@@*`, `#{40}` | `#` is 0-9, `@` is a-f; `{40}` is 40 of it, so that's an address without letters (1 in 146 million) |
 | `dead*, beef*, *c0ffee*` | any of these, up to 16: the chances add up |
-| zero bytes | the most `00` bytes, wherever they are |
+| zero bytes | the most `00` bytes, wherever they are: they make calls with the address in them cheaper |
 
-Any of them can also be a [Uniswap v4 hook](https://developers.uniswap.org/docs/protocols/v4/concepts/hooks): what a hook does is in the last 14 bits of its address, so pick its flags, and the rest of the address can still be what you want. That's 1 in 16,384 salts on top of the pattern.
+Any of these can also be the address of a [Uniswap v4 hook](https://developers.uniswap.org/docs/protocols/v4/concepts/hooks). What a hook does is in the last 14 bits of its address: pick its flags, and the rest can still have your pattern. That makes it 16,384 times rarer, so ask for 3 or 4 digits less.
 
-A length is the least: 8 zeros is 8 or more. After a match it looks for a longer one until you pause, or stops after as many as you say, or when the time you give it is up, with the longest it found by then. The tab's title says how it's going, and the computer doesn't go to sleep while it digs, as long as its tab is in front. What was found stays in the browser, and can be exported as JSON.
+A length is the least: 8 zeros is 8 or more. After a match it looks for a longer one until you pause, or stops after as many as you say, or when the time you give it is up, with the longest it found by then. What was found stays in the browser, and can be exported as JSON.
+
+While it digs, the tab's title says how it's going, and the computer doesn't go to sleep as long as the tab is in front. The turtle leaves most of the GPU to everything else.
 
 The address bar has the pattern and what the address depends on, so to share a search, copy the link. That's all after the `#`, which browsers don't send to the server. With a CREATE3 deployer in it, someone else can dig for you, and only you can use what they find:
 
@@ -44,7 +46,7 @@ https://raffy.xyz/hexcavator/#p=0000*&hook=0x00c0&create3=0x…
 
 For [CREATE2](https://eips.ethereum.org/EIPS/eip-1014), enter the deployer and the init code, or its hash, or an artifact of Foundry, Hardhat or solc.
 
-CREATE3 is done with [CreateX](https://github.com/pcaversaccio/createx) (`0xba5Ed099633D3B313e4D5F7bdc1305d3c28ba5Ed`, `deployCreate3`). Its salts are locked to one address unless you choose otherwise: they start with it and a zero byte. Without that, anyone who sees a salt can deploy something else at its address, on every chain where you haven't yet.
+CREATE3 is done with [CreateX](https://github.com/pcaversaccio/createx) (`0xba5Ed099633D3B313e4D5F7bdc1305d3c28ba5Ed`, `deployCreate3`). Its salts are locked to one address unless you choose otherwise: they start with it and a zero byte. Without that, anyone who sees a salt can deploy something else at its address, on every chain where you haven't yet. It gives you the Solidity and the `cast` command for CreateX, too.
 
 ## Deployers
 
@@ -63,7 +65,7 @@ Not CreateX, which hashes the salt first: that's only for CREATE3.
 | GPU | 92 million | 28 million |
 | CPU, 6 cores | 14 million | 4.5 million |
 
-So 8 zeros take 47 seconds on average with CREATE2, and each one more takes 16 times longer. Every pattern is about as fast as the others, as testing an address is nothing next to hashing it: a word anywhere is 1-3% slower.
+So 8 zeros take 47 seconds on average with CREATE2, and each one more takes 16 times longer. Every pattern is about as fast as the others, as testing an address is nothing next to hashing it: a word anywhere is 1-3% slower, and a Uniswap v4 hook isn't at all.
 
 - WGSL has no 64-bit integers, so keccak's lanes are bit-interleaved: a 64-bit rotation is two 32-bit ones. That's 1.4x faster than pairs of 32-bit halves.
 - What's the same for every salt (most of the first round) is worked out once, and only the part of the last round that the pattern reads is.
