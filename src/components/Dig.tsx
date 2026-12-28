@@ -28,7 +28,7 @@ function Stat({ label, value, bad }: { label: string; value: string; bad?: boole
 const WEEK = 7 * 86400;
 
 /** the one button that matters */
-const BIG = 'order-1 h-12 w-full gap-2.5 rounded-xl text-lg font-semibold md:order-2 md:w-44 [&_svg]:size-5.5!';
+const BIG = 'order-1 h-12 w-full gap-2.5 rounded-xl text-lg font-semibold transition-colors md:order-2 md:w-44 [&_svg]:size-5.5!';
 
 /** a field that's part of a box */
 const PART = 'border-l border-input bg-transparent font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50';
@@ -137,9 +137,9 @@ export function Dig({
 				{/* (in the color of the box's border) */}
 				<hr className="-mx-3 border-inherit sm:-mx-5" />
 
-				{/* the button in the middle and the rest at the left edge (of the stats), so that neither moves when the other changes; where that's too narrow, the button is at the right, or on top and as wide as it gets */}
-				<div className="mx-auto grid w-full max-w-4xl items-center gap-x-4 gap-y-3 md:grid-cols-[1fr_auto] lg:grid-cols-[1fr_auto_1fr]">
-					<div className="order-2 flex min-h-10 flex-wrap items-center gap-2 text-sm md:order-1">
+				{/* the button in the right corner and the rest in the left one, so that neither moves when the other changes; where that's too narrow, the button is on top and as wide as it gets, with the rest in the middle */}
+				<div className="grid items-center gap-x-4 gap-y-3 md:grid-cols-[1fr_auto]">
+					<div className="order-2 flex min-h-10 flex-wrap items-center justify-center gap-2 text-sm md:order-1 md:justify-start">
 						{/* one box for all of it, as high whichever it is */}
 						<div className="inline-flex h-10 items-stretch rounded-lg border border-input bg-background whitespace-nowrap">
 							{longer ? (
