@@ -144,6 +144,12 @@ export function Pattern({
 					</label>
 				)}
 				{'n' in want && <Slider label="At least" value={want.n} min={lengths(want)[0]} max={lengths(want)[1]} reset={suggested(want)} onChange={(n) => change({ ...want, n })} />}
+				{/* (the only one that can't be typed, so that nothing above explains it) */}
+				{want.kind === 'bytes' && (
+					<p className="text-xs leading-5 text-muted-foreground">
+						An address is 20 bytes of 2 digits each, and this counts the <Chip>00</Chip> ones, wherever they are. Each one makes it cheaper to pass the address to a contract: 4 gas instead of 16.
+					</p>
+				)}
 			</fieldset>
 		</Panel>
 	);
