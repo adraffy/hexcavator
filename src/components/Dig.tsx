@@ -1,4 +1,4 @@
-// The search: what it's looking for or the best it has, how it's going, the button, and how to go about it.
+// The search: what it's looking for or what of it the last match has, how it's going, the button, and how to go about it.
 
 import { useEffect, useMemo, useState } from 'react';
 import { InfinityIcon, MapPinIcon, PauseIcon, PlayIcon } from 'lucide-react';
@@ -8,6 +8,7 @@ import { PickIcon } from '@/components/PickIcon';
 import { Panel } from '@/components/Row';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { checksum } from '@/lib/create2';
 import type { Engine } from '@/lib/engine';
 import { formatCount, formatSpeed, formatTime } from '@/lib/format';
 import { describe, matched, oddsOf, sketch, type Want } from '@/lib/patterns';
@@ -84,7 +85,9 @@ export function Dig({
 	const seconds = rate ? 1 / odds / rate : 0;
 	const longer = 'n' in want;
 	const looks = useSketch(want);
-	const shown = best ? best.address : looks;
+	// (of what's found only the digits that match: all of it is with the salts)
+	const has = best && matched(best.want, best.address);
+	const shown = best && has ? [...checksum(best.address)].map((c, i) => (has.has(i) ? c : '·')).join('') : looks;
 	return (
 		<Panel title="Address" icon={<MapPinIcon />} tone={best ? 'norm' : 'request'}>
 			<div className="grid gap-4 border-inherit px-3 pb-4 sm:px-5">
@@ -93,7 +96,7 @@ export function Dig({
 					<p className="sr-only" aria-live="polite">
 						{best ? `Found ${describe(best.want)}${search && !search.done ? `, ${running ? 'looking for' : 'next is'} ${describe(now)}` : ''}` : `${running ? 'Looking for ' : ''}${describe(now)}`}
 					</p>
-					<Digits text={shown} strong={best ? matched(best.want, best.address) : new Set([...shown].flatMap((c, i) => (c === '·' ? [] : [i])))} className="hero-digits" />
+					<Digits text={shown} strong={new Set([...shown].flatMap((c, i) => (c === '·' ? [] : [i])))} className="hero-digits" />
 				</div>
 
 				<dl className="mx-auto grid w-full max-w-3xl grid-cols-2 gap-x-6 gap-y-3 text-center sm:grid-cols-4">

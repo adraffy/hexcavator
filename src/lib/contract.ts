@@ -14,7 +14,7 @@ export const FACTORIES: Factory[] = [
 ];
 
 /** for CREATE3 */
-export const CREATE3: Factory = { name: 'CreateX', address: `0x${checksum(CREATEX)}`, call: 'deployCreate3', about: 'CreateX, which is on almost every chain' };
+export const CREATE3: Factory = { name: 'CreateX', address: `0x${checksum(CREATEX)}`, call: 'deployCreate3', about: 'on almost every chain' };
 
 export const factoryAt = (address: string) => FACTORIES.find((f) => f.address.toLowerCase() === address.trim().toLowerCase());
 

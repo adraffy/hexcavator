@@ -86,7 +86,7 @@ export function Salts({
 	if (!found.length) return null;
 	return (
 		<Panel
-			title="Salts"
+			title={`Mined Salts (${found.length})`}
 			icon={<GemIcon />}
 			corner={
 				<span className="flex gap-1.5 text-muted-foreground">
@@ -94,8 +94,8 @@ export function Salts({
 						<DownloadIcon /> <span className="max-sm:hidden">Export</span>
 					</Button>
 					{found.length > 1 && (
-						<Button variant="outline" size="xs" onClick={() => confirm(`Forget all ${found.length} salts?`) && onRemove()} title="Forget all of these salts">
-							<Trash2Icon className="max-[22rem]:hidden" /> Clear All
+						<Button variant="outline" size="xs" onClick={() => confirm(`Forget all ${found.length} salts?`) && onRemove()} aria-label="Clear All" title="Forget all of these salts">
+							<Trash2Icon /> <span className="max-sm:hidden">Clear All</span>
 						</Button>
 					)}
 				</span>
