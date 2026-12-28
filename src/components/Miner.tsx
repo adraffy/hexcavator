@@ -1,6 +1,6 @@
 // Beside the title: a miner in pixels, who digs hex digits out of blocks while a search does.
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useReducer, useRef } from 'react';
 
 const [WIDTH, HEIGHT] = [64, 22];
 /** milliseconds a frame, and how many of them he's happy for */
@@ -20,6 +20,7 @@ const DIGITS = ['75557', '26227', '71747', '71717', '55711', '74717', '74757', '
 
 /** frames from one hit to the next, hits for a block, and for the next one to move up */
 const [SWING, HITS, NEXT] = [10, 3, 6];
+const WHOLE = SWING * HITS + NEXT;
 /** where the first block is, and how far apart they are */
 const [BLOCK, STEP] = [21, 11];
 
@@ -51,7 +52,7 @@ function draw(g: CanvasRenderingContext2D, frame: number, hops?: number) {
 	box(0, HEIGHT - 1, 'ground', WIDTH);
 
 	// the blocks: `at` is the first one's number, `t` how far he is with it
-	const [at, t] = [Math.floor(frame / (SWING * HITS + NEXT)), frame % (SWING * HITS + NEXT)];
+	const [at, t] = [Math.floor(frame / WHOLE), frame % WHOLE];
 	const gone = t - SWING * HITS;
 	const hits = Math.min(HITS, Math.floor((t + 3) / SWING));
 	const hidden = (n: number) => Math.floor(noise(n + 3) * 16);
@@ -85,38 +86,56 @@ function draw(g: CanvasRenderingContext2D, frame: number, hops?: number) {
 	if (happy) digit(0, 20, 3 - hop / 2, 'found');
 }
 
-/** `found`: something else than before when there's a match. He's still when nothing is going on, or if less motion is asked for */
+/** if less motion is asked for */
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * `found`: something else than before when there's a match. He's still when nothing is going on, but for one block when the page
+ * loads, and one at a click. With less motion he's always still, but for the click.
+ */
 export function Miner({ digging, found }: { digging: boolean; found?: unknown }) {
 	const canvas = useRef<HTMLCanvasElement>(null);
 	/** goes on where it was */
 	const frame = useRef(0);
+	/** the frame that he digs to without a search */
+	const until = useRef<number>(undefined);
 	/** frames left to be happy for, and about what */
 	const happy = useRef({ left: 0, about: found });
+	const [clicks, clicked] = useReducer((n: number) => n + 1, 0);
 
 	useEffect(() => {
 		const g = canvas.current!.getContext('2d')!;
-		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-		if (found !== happy.current.about) happy.current = { left: found === undefined ? 0 : HAPPY, about: found };
+		const still = calm();
+		until.current ??= still ? 0 : WHOLE;
+		if (digging) until.current = 0;
+		if (found !== happy.current.about) happy.current = { left: found === undefined || still ? 0 : HAPPY, about: found };
+		const alone = () => frame.current < until.current!;
 		// (he puts the block back that he wasn't done with)
-		if (!digging) frame.current -= frame.current % (SWING * HITS + NEXT);
+		if (!digging && !alone()) frame.current -= frame.current % WHOLE;
 		// after the last one of a search he stays like that
 		const pose = found !== undefined && !digging ? 0 : undefined;
-		draw(g, frame.current, pose);
-		if (still || (!digging && !happy.current.left)) return;
+		draw(g, frame.current, alone() ? undefined : pose);
+		if (!alone() && (still || (!digging && !happy.current.left))) return;
 		let last = 0;
 		let id = requestAnimationFrame(function next(now) {
 			id = requestAnimationFrame(next);
 			if (now - last < FRAME) return;
 			last = now;
 			if (happy.current.left) draw(g, frame.current, HAPPY - happy.current.left--);
-			else if (digging) draw(g, ++frame.current);
+			else if (digging || alone()) draw(g, ++frame.current);
 			else {
 				draw(g, frame.current, pose);
 				cancelAnimationFrame(id);
 			}
 		});
 		return () => cancelAnimationFrame(id);
-	}, [digging, found]);
+	}, [digging, found, clicks]);
 
-	return <canvas ref={canvas} width={WIDTH} height={HEIGHT} aria-hidden className="-my-1 hidden h-11 w-32 [image-rendering:pixelated] md:block" />;
+	const click = () => {
+		// (not while he's at something)
+		if (digging || happy.current.left || frame.current < until.current!) return;
+		until.current = frame.current + WHOLE;
+		clicked();
+	};
+	return <canvas ref={canvas} width={WIDTH} height={HEIGHT} aria-hidden onClick={click} className="-my-1 hidden h-11 w-32 cursor-pointer [image-rendering:pixelated] md:block" />;
 }
