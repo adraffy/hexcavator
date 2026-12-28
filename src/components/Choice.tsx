@@ -1,6 +1,6 @@
 // Settings: a segmented control (one of a few options), a slider, and a label beside either.
 
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { cn } from '@/lib/utils';
 
 export function Choice<T extends string | number>({
@@ -59,24 +59,59 @@ export function Option({ label, children }: { label: string; children: ReactNode
 	);
 }
 
+/** a slider's value, which can be typed too: it looks like text until it's pointed at */
+function Value({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
+	/** what's being typed, as long as it's not a value yet (nothing, or the 1 of 12 where 2 is the least) */
+	const [typed, setTyped] = useState<string>();
+	return (
+		<input
+			type="text"
+			inputMode="numeric"
+			role="spinbutton"
+			aria-label={label}
+			aria-valuenow={value}
+			aria-valuemin={min}
+			aria-valuemax={max}
+			autoComplete="off"
+			title={`${min} to ${max}`}
+			value={typed ?? value}
+			onFocus={(e) => e.target.select()}
+			onChange={(e) => {
+				const text = e.target.value.replace(/\D/g, '');
+				const n = Math.min(Number(text), max);
+				const ok = text !== '' && n >= min;
+				setTyped(ok ? undefined : text);
+				if (ok) onChange(n);
+			}}
+			onBlur={() => setTyped(undefined)}
+			onKeyDown={(e) => {
+				if (e.key === 'Enter') e.currentTarget.blur();
+				const step = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+				if (!step) return;
+				e.preventDefault();
+				setTyped(undefined);
+				onChange(Math.min(max, Math.max(min, value + step)));
+			}}
+			// (smaller than 16px, a phone zooms in on it)
+			className="-mr-1.5 h-6 min-w-0 rounded-md bg-transparent px-1.5 text-right font-mono text-xs tabular-nums transition-colors pointer-coarse:text-base outline-none hover:bg-muted focus:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none"
+		/>
+	);
+}
+
 /** a labeled range, its value on the right; double click: back to `reset`, which has a tick */
 export function Slider({
 	label,
 	value,
 	min,
 	max,
-	step = 1,
 	reset,
-	format = String,
 	onChange,
 }: {
 	label: string;
 	value: number;
 	min: number;
 	max: number;
-	step?: number;
 	reset?: number;
-	format?: (v: number) => string;
 	onChange: (v: number) => void;
 }) {
 	return (
@@ -87,17 +122,16 @@ export function Slider({
 					type="range"
 					min={min}
 					max={max}
-					step={step}
 					value={value}
 					onChange={(e) => onChange(Number(e.target.value))}
 					onDoubleClick={() => reset !== undefined && onChange(reset)}
-					title={reset !== undefined ? `Double click for ${format(reset)}` : undefined}
+					title={reset !== undefined ? `Double click for ${reset}` : undefined}
 					className="w-full accent-blue-600 dark:accent-ens-blue"
 				/>
 				{/* (the middle of the thumb, 1rem wide, goes from half of that to as much before the end) */}
 				{reset !== undefined && <span aria-hidden="true" className="pointer-events-none absolute top-full h-1.5 w-0.5 -translate-x-1/2 rounded-full bg-muted-foreground" style={{ left: `calc(0.5rem + (100% - 1rem) * ${(reset - min) / (max - min)})` }} />}
 			</span>
-			<span className="text-right font-mono text-xs tabular-nums">{format(value)}</span>
+			<Value label={label} value={value} min={min} max={max} onChange={onChange} />
 		</label>
 	);
 }
