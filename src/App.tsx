@@ -5,6 +5,7 @@ import { Dig } from '@/components/Dig';
 import { EthereumIcon } from '@/components/EthereumIcon';
 import { GentleToggle } from '@/components/GentleToggle';
 import { GitHubIcon } from '@/components/GitHubIcon';
+import { Miner } from '@/components/Miner';
 import { Pattern } from '@/components/Pattern';
 import { Salts } from '@/components/Salts';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -97,11 +98,14 @@ export function App() {
 	return (
 		<div className="mx-auto flex min-h-svh w-full max-w-6xl flex-col gap-4 p-4 pb-2 sm:p-8 sm:pb-3">
 			<header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-				<h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-					<a href="https://github.com/adraffy/hexcavator" target="_blank" rel="noreferrer" title="Hexcavator on GitHub" className="-m-1.5 -mr-3 flex items-center gap-2.5 rounded-lg p-1.5 pr-3 outline-none select-none hover:bg-muted/70 focus-visible:ring-3 focus-visible:ring-ring/50">
-						<img src="./favicon.svg" alt="" className="size-9 sm:size-10" /> Hexcavator
-					</a>
-				</h1>
+				<div className="flex items-center gap-5">
+					<h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+						<a href="https://github.com/adraffy/hexcavator" target="_blank" rel="noreferrer" title="Hexcavator on GitHub" className="-m-1.5 -mr-3 flex items-center gap-2.5 rounded-lg p-1.5 pr-3 outline-none select-none hover:bg-muted/70 focus-visible:ring-3 focus-visible:ring-ring/50">
+							<img src="./favicon.svg" alt="" className="size-9 sm:size-10" /> Hexcavator
+						</a>
+					</h1>
+					<Miner digging={running} found={shown?.time} />
+				</div>
 				<div className="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
 					{engine && (
 						<span className="flex items-center gap-1" title={engine.why ?? 'Digging on the GPU, with WebGPU'}>
