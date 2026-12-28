@@ -147,7 +147,7 @@ export function Pattern({
 							checked={cased === 'all'}
 							onChange={(e) => change(withCase(want, e.target.checked))}
 						/>
-						Match upper and lower case as typed
+						Match upper and lower case
 					</label>
 				)}
 				{'n' in want && <Slider label="At least" value={want.n} min={lengths(want)[0]} max={lengths(want)[1]} reset={suggested(want)} onChange={(n) => change({ ...want, n })} />}
