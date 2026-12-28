@@ -86,7 +86,7 @@ export function Salts({
 	if (!found.length) return null;
 	return (
 		<Panel
-			title={`Mined Salts (${found.length})`}
+			title={found.length === 1 ? 'Mined Salt' : `Mined Salts (${found.length})`}
 			icon={<GemIcon />}
 			corner={
 				<span className="flex gap-1.5 text-muted-foreground">
