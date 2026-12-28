@@ -95,8 +95,10 @@ export function App() {
 	return (
 		<div className="mx-auto flex min-h-svh w-full max-w-6xl flex-col gap-4 p-4 pb-2 sm:p-8 sm:pb-3">
 			<header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-				<h1 className="flex items-center gap-2.5 text-3xl font-bold tracking-tight sm:text-4xl">
-					<img src="./favicon.svg" alt="" className="size-9 sm:size-10" /> Hexcavator
+				<h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+					<a href="https://github.com/adraffy/hexcavator" target="_blank" rel="noreferrer" title="Hexcavator on GitHub" className="-m-1.5 flex items-center gap-2.5 rounded-lg p-1.5 outline-none select-none hover:bg-muted/70 focus-visible:ring-3 focus-visible:ring-ring/50">
+						<img src="./favicon.svg" alt="" className="size-9 sm:size-10" /> Hexcavator
+					</a>
 				</h1>
 				<div className="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
 					{engine && (

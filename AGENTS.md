@@ -22,6 +22,7 @@ Guidance for coding agents working on this repo.
 | `src/components/` | `Dig` (the search), `Pattern`, `Contract`, `Salts` (what was found, and the code to use it) |
 | `test/engine.test.ts` | the shader, run as JavaScript, and the CPU's miner, against `reference.ts` and brute force |
 | `test/speed.html` | the engines without the page, in `bun run dev` |
+| `test/preview.html` | draws `public/preview.png`, the picture that links to the site have (the tags for it are in `index.html`) |
 
 ## Rules
 

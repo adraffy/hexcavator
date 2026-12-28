@@ -1,0 +1,84 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Preview</title>
+<!-- draws public/preview.png, what links to the site look like, in `bun run dev`: http://localhost:5173/test/preview.html, then save the picture -->
+<body style="margin: 0; background: #444"></body>
+<script type="module">
+	import '@fontsource-variable/geist';
+	import { addressOf, checksum, toBytes } from '/src/lib/create2.ts';
+
+	// a real one: anyone can check it, only the deployer can use it
+	const DEPLOYER = '51050ec063d393217b436747617ad1c2285aeeee';
+	const SALT = '51050ec063d393217b436747617ad1c2285aeeee005c9d2dd46504d212db528e';
+	const TOOK = '4.7 minutes';
+	const address = checksum(addressOf({ call: 'create3', sender: toBytes(DEPLOYER) }, toBytes(SALT)));
+	const zeros = /^0*/.exec(address)[0].length;
+
+	const [W, H] = [1200, 630];
+	const canvas = document.body.appendChild(Object.assign(document.createElement('canvas'), { width: W, height: H }));
+	const c = canvas.getContext('2d');
+	const SANS = '"Geist Variable", sans-serif';
+	const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+	const [WHITE, GRAY, YELLOW, BLUE] = ['#fafafa', '#a1a1a1', '#fbbf24', '#3889ff'];
+	/** draws it and gives where it ends */
+	const text = (s, x, y, font, color) => {
+		c.font = font;
+		c.fillStyle = color;
+		c.fillText(s, x, y);
+		return x + c.measureText(s).width;
+	};
+	const width = (s, font) => ((c.font = font), c.measureText(s).width);
+	const box = (x, y, w, h, r, fill, stroke) => {
+		c.beginPath();
+		c.roundRect(x, y, w, h, r);
+		c.fillStyle = fill;
+		c.fill();
+		c.strokeStyle = stroke;
+		c.lineWidth = 2;
+		if (stroke) c.stroke();
+	};
+
+	await Promise.all(['700 80px', '500 34px'].map((x) => document.fonts.load(`${x} ${SANS}`)));
+	const logo = new Image(800, 800);
+	logo.src = '/favicon.svg';
+	await logo.decode();
+	// (drawn large, then made smaller: smoother edges)
+	const large = new OffscreenCanvas(800, 800);
+	large.getContext('2d').drawImage(logo, 0, 0, 800, 800);
+
+	c.fillStyle = '#0a0a0a';
+	c.fillRect(0, 0, W, H);
+
+	// the logo, and which of the two it's for
+	c.imageSmoothingQuality = 'high';
+	c.drawImage(large, 56, 44, 100, 100);
+	c.letterSpacing = '-2px';
+	text('Hexcavator', 176, 121, `700 80px ${SANS}`, WHITE);
+	c.letterSpacing = '0px';
+	const font = `500 30px ${MONO}`;
+	const tab = width('CREATE3', font) + 36;
+	const left = W - 56 - 2 * tab - 12;
+	box(left, 62, 2 * tab + 12, 64, 14, '#0a0a0a', '#333');
+	text('CREATE2', left + 24, 104, font, GRAY);
+	box(left + tab + 6, 68, tab, 52, 10, BLUE);
+	text('CREATE3', left + tab + 24, 104, font, '#fff');
+
+	// the address, half under half as in the narrow view
+	box(56, 184, W - 112, 330, 18, '#04160f', '#075e45');
+	const big = (weight) => `${weight} 78px ${MONO}`;
+	const digit = width('0', big(400));
+	const start = (W - 22 * digit) / 2;
+	text('0x', start, 288, big(400), GRAY);
+	[...address].forEach((x, i) => text(x, start + digit * (2 + (i % 20)), i < 20 ? 288 : 382, big(i < zeros ? 700 : 400), i < zeros ? YELLOW : GRAY));
+	const small = `500 27px ${SANS}`;
+	const mono = `500 27px ${MONO}`;
+	const deployer = `0x${checksum(DEPLOYER)}`;
+	const x = (W - width('Deployer  ', small) - width(deployer, mono)) / 2;
+	text(deployer, text('Deployer  ', x, 466, small, GRAY), 466, mono, WHITE);
+
+	// what it is
+	const line = `500 35px ${SANS}`;
+	const parts = [[`${zeros} leading zeros`, YELLOW], [` in ${TOOK}, on your GPU, in the browser`, WHITE]];
+	parts.reduce((at, [s, color]) => text(s, at, 583, line, color), (W - parts.reduce((sum, [s]) => sum + width(s, line), 0)) / 2);
+	document.title = 'Preview: ready';
+</script>
