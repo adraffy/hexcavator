@@ -21,10 +21,19 @@ const UNITS = [
 	['year', 31557600],
 ] as const;
 
+/** the one to say it in */
+const unitOf = (seconds: number) => UNITS.findLast(([, size]) => seconds >= size * (size > 1 ? 1.5 : 1)) ?? UNITS[0];
+
+/** 45s, 3h: where there's little room */
+export function formatShort(seconds: number): string {
+	const [unit, size] = unitOf(seconds);
+	return `${Math.round(seconds / size)}${unit[0]}`;
+}
+
 /** 45 seconds, 3.1 hours */
 export function formatTime(seconds: number): string {
 	if (seconds < 1) return 'under a second';
-	const [unit, size] = UNITS.findLast(([, size]) => seconds >= size * (size > 1 ? 1.5 : 1)) ?? UNITS[0];
+	const [unit, size] = unitOf(seconds);
 	const n = seconds / size;
 	const text = n >= 10 ? formatCount(Math.round(n)) : String(Number(n.toFixed(1)));
 	return `${text} ${unit}${text === '1' ? '' : 's'}`;

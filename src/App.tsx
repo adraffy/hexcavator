@@ -15,6 +15,8 @@ import { linkOf, readLink } from '@/lib/link';
 import { parsePattern } from '@/lib/patterns';
 import { MAX_PREFIX } from '@/lib/search';
 import { type Found, speedKey, stopOf, useFound, useSettings } from '@/lib/useSaved';
+import { titleOf } from '@/lib/title';
+import { useAwake } from '@/lib/useAwake';
 import { useSearch } from '@/lib/useSearch';
 import { cn } from '@/lib/utils';
 
@@ -74,6 +76,12 @@ export function App() {
 			},
 		}));
 	};
+
+	useAwake(running);
+	const title = titleOf(search && { running, done: search.done, error: !!error, found: search.found, best: shown?.want, limit, left: seconds && Math.max(0, seconds - search.ms / 1000) });
+	useEffect(() => {
+		document.title = title;
+	}, [title]);
 
 	// ---- the address bar has it all, and follows it (not at every step of a slider: browsers limit how often)
 	useEffect(() => {

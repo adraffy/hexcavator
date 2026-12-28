@@ -6,12 +6,14 @@ import { addressOf, checksum, create2, CREATEX, createMessage, messageOf, proxyM
 import { type KeccakExports, miner } from '../src/lib/cpu';
 import { CREATE3, FACTORIES } from '../src/lib/contract';
 import { exported } from '../src/lib/exported';
+import { formatShort } from '../src/lib/format';
 import { tokensOf } from '../src/lib/highlight';
 import { linkOf, readLink } from '../src/lib/link';
 import { paramsOf } from '../src/lib/gpu';
 import { caseOf, chanceOf, expected, found, isMatch, lengths, matched, MOST, oddsOf, parsePattern, patternText, planOf, scoreOf, short, sketch, suggested, testOf, type Typed, type Want, withCase } from '../src/lib/patterns';
 import { Search } from '../src/lib/search';
 import { snippets } from '../src/lib/snippets';
+import { titleOf } from '../src/lib/title';
 import { rowOf, type Settings, stopOf } from '../src/lib/useSaved';
 import { HELPERS, interleave, keccakSource, NONCE, type Plan, roundConstants, testParams, wordSource } from '../src/lib/shader';
 import { keccak256 as reference } from './reference';
@@ -439,6 +441,28 @@ test('what to expect of a time', () => {
 	expect(of({ after: 'stop', by: 'days' })).toEqual({ seconds: 172800 });
 	expect(of({ after: 'longer', by: 'salts', limit: 0, kind: 'exact' })).toEqual({ limit: 1 });
 	expect(of({ after: 'longer', by: 'hours', kind: 'exact' })).toEqual({ limit: 1, seconds: 7200 });
+});
+
+test('how it is going, in the tab', () => {
+	const zeros: Want = { kind: 'zeros', n: 8 };
+	const word = exact('dead', 'beef');
+	const is = (p: Parameters<typeof titleOf>[0], title: string) => expect(titleOf(p)).toBe(title);
+	const [on, paused, done] = [{ running: true, done: false }, { running: false, done: false }, { running: false, done: true }];
+	is(undefined, 'Hexcavator');
+	is({ ...on, found: 0 }, 'Digging · Hexcavator');
+	is({ ...on, found: 0, left: 7200 }, 'Digging, 2h left · Hexcavator');
+	is({ ...on, found: 2, best: zeros }, '8 zeros, digging · Hexcavator');
+	is({ ...on, found: 2, best: zeros, left: 45 * 60 }, '8 zeros, 45m left · Hexcavator');
+	is({ ...on, found: 2, best: zeros, left: 0 }, '8 zeros, 0s left · Hexcavator');
+	is({ ...on, found: 2, best: zeros, limit: 5 }, '2 of 5, digging · Hexcavator');
+	is({ ...paused, found: 0, left: 60 }, 'Paused · Hexcavator');
+	is({ ...paused, found: 2, best: zeros, left: 60 }, 'Paused, 8 zeros · Hexcavator');
+	is({ ...paused, found: 2, best: zeros, error: true }, 'Stopped, 8 zeros · Hexcavator');
+	is({ ...done, found: 2, best: zeros, left: 0 }, 'Found 8 zeros · Hexcavator');
+	is({ ...done, found: 1, best: word, limit: 1 }, 'Found dead*beef · Hexcavator');
+	is({ ...done, found: 5, best: word, limit: 5 }, 'Found 5 of 5 · Hexcavator');
+	is({ ...done, found: 0, left: 0 }, 'Nothing found · Hexcavator');
+	expect([0.4, 59, 89, 91, 5399, 5401, 86400 * 1.4, 86400 * 3, 31557600 * 2].map(formatShort)).toEqual(['0s', '59s', '89s', '2m', '90m', '2h', '34h', '3d', '2y']);
 });
 
 test("a repeated digit isn't an x, but can be typed as one", () => {
