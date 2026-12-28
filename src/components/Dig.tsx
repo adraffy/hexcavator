@@ -203,7 +203,7 @@ export function Dig({
 				</div>
 				{search?.timeUp && !search.found && !running && <p className="text-center text-sm">Time’s up, and nothing matched. Try a shorter pattern, or more time.</p>}
 				{error && <p className="text-center text-sm text-red-700 dark:text-red-400">{error}</p>}
-				{engine?.kind === 'cpu' && (
+				{engine?.why && (
 					<p className="text-center text-sm text-amber-800 dark:text-amber-300">
 						{engine.why} Digging with {engine.name} instead, which is much slower.
 					</p>

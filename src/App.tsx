@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CpuIcon, ZapIcon } from 'lucide-react';
 import { Contract } from '@/components/Contract';
 import { Dig } from '@/components/Dig';
+import { EngineToggle } from '@/components/EngineToggle';
 import { EthereumIcon } from '@/components/EthereumIcon';
 import { GentleToggle } from '@/components/GentleToggle';
 import { GitHubIcon } from '@/components/GitHubIcon';
@@ -14,7 +14,7 @@ import { CREATEX, toBytes } from '@/lib/create2';
 import { linkOf, readLink } from '@/lib/link';
 import { clashOf, parsePattern } from '@/lib/patterns';
 import { MAX_PREFIX } from '@/lib/search';
-import { type Found, speedKey, stopOf, useFound, useSettings, wantOf } from '@/lib/useSaved';
+import { type Found, onCpu, pickCpu, speedKey, stopOf, useFound, useSettings, wantOf } from '@/lib/useSaved';
 import { titleOf } from '@/lib/title';
 import { useAwake } from '@/lib/useAwake';
 import { useSearch } from '@/lib/useSearch';
@@ -31,7 +31,7 @@ export function App() {
 	}, [settings]);
 	const { found, add, remove } = useFound();
 	const [open, setOpen] = useState<Found>();
-	const { engine, current, running, speed, error, start, pause } = useSearch(speedKey(settings), useCallback((speed) => set({ speeds: { ...latest.current.speeds, [speedKey(latest.current)]: speed } }), [set]));
+	const { engine, current, running, speed, error, start, pause } = useSearch(onCpu(settings), speedKey(settings), useCallback((speed) => set({ speeds: { ...latest.current.speeds, [speedKey(latest.current)]: speed } }), [set]));
 
 	// ---- what's deployed, and by which contract
 	const create3 = settings.call === 'create3';
@@ -114,17 +114,14 @@ export function App() {
 					</h1>
 					<Miner digging={running} found={shown?.time} />
 				</div>
-				<div className="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
+				<div className="ml-auto flex items-center gap-1 text-sm text-muted-foreground">
 					{engine && (
-						<span className="flex items-center gap-1" title={engine.why ?? 'Digging on the GPU, with WebGPU'}>
-							{engine.kind === 'gpu' ? <ZapIcon className="size-4 text-amber-500" /> : <CpuIcon className="size-4" />} {engine.kind === 'gpu' ? 'GPU' : engine.name}
-						</span>
+						<>
+							<EngineToggle engine={engine} disabled={running} onChange={(cpu) => set(pickCpu(cpu))} />
+							<GentleToggle kind={engine.kind} on={settings.gentle} onChange={(gentle) => set({ gentle })} />
+						</>
 					)}
-					{/* (closer together than the rest: each is a round button) */}
-					<div className="flex items-center gap-1">
-						{engine && <GentleToggle kind={engine.kind} on={settings.gentle} onChange={(gentle) => set({ gentle })} />}
-						<ThemeToggle />
-					</div>
+					<ThemeToggle />
 				</div>
 			</header>
 

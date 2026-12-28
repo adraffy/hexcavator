@@ -12,7 +12,7 @@ Guidance for coding agents working on this repo.
 | `src/lib/hooks.ts` | the flags of a Uniswap v4 hook, and which of them need another |
 | `src/lib/create2.ts` | what's hashed for a salt (`Target`, `messageOf`, `addressOf`), for CREATE2 and CREATE3 |
 | `src/lib/shader.ts` | writes the WGSL: keccak-f as straight-line code, for the address words that a plan reads |
-| `src/lib/engine.ts`, `gpu.ts`, `cpu.ts`, `cpu.worker.ts` | what runs batches of salts: the GPU, else a worker per core |
+| `src/lib/engine.ts`, `gpu.ts`, `cpu.ts`, `cpu.worker.ts` | what runs batches of salts: the GPU, or a worker per core (without one, or if that's picked: `onCpu` in `useSaved.ts`). A paused search can go on with the other |
 | `src/lib/search.ts`, `sleep.ts` | a search: salts, batches, checking every match, and when to stop; waiting that works in a background tab |
 | `src/lib/contract.ts` | factories, reading what's entered (init code, addresses) |
 | `src/lib/wallets.ts` | the browser's wallets (EIP-6963), only for `UseMyAddress` |

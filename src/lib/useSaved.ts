@@ -50,6 +50,8 @@ export type Settings = {
 	limit: number;
 	time: number;
 	gentle: boolean;
+	/** whether to use the CPU, if that was picked (see onCpu) */
+	cpu?: boolean;
 	/** salts per second, the last time (see speedKey) */
 	speeds: Record<string, number>;
 };
@@ -57,8 +59,13 @@ export type Settings = {
 /** what's searched for */
 export const wantOf = (s: Settings): Want => (s.hook ? { ...s.wants[s.kind], hook: s.flags } : s.wants[s.kind]);
 
+/** `?cpu` in the address is the CPU too, until something else is picked */
+const cpuInLink = () => new URLSearchParams(location.search).has('cpu');
+export const onCpu = (s: Settings) => s.cpu ?? cpuInLink();
+export const pickCpu = (cpu: boolean): Partial<Settings> => ({ cpu: cpu === cpuInLink() ? undefined : cpu });
+
 /** what the speed depends on, besides the computer */
-export const speedKey = (s: Settings) => `${s.call}${s.gentle ? ' gentle' : ''}`;
+export const speedKey = (s: Settings) => `${s.call}${s.gentle ? ' gentle' : ''}${onCpu(s) ? ' cpu' : ''}`;
 
 /** when a search stops: after some salts, or some seconds, or neither. Without a length there's nothing longer to look for: then it's the first match, or the time */
 export function stopOf(s: Settings): { limit?: number; seconds?: number } {

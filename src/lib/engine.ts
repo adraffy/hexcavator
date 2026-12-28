@@ -1,4 +1,4 @@
-// What does the work: the GPU, or without one every core of the CPU.
+// What does the work: the GPU, or every core of the CPU, without one or if that's picked.
 
 import { openCpu } from './cpu';
 import { openGpu } from './gpu';
@@ -19,7 +19,7 @@ export type Slot = (batch: Batch) => Promise<number[]>;
 export type Engine = {
 	kind: 'gpu' | 'cpu';
 	name: string;
-	/** why it's not the GPU */
+	/** why it can't be the GPU */
 	why?: string;
 	/** batches that run at once */
 	slots: Slot[];
@@ -34,12 +34,17 @@ export type Engine = {
 	lost: () => boolean;
 };
 
-export async function openEngine(): Promise<Engine> {
+/** the ones that are open: going back to one doesn't take another device, or more workers */
+let gpu: Engine | undefined;
+let cpu: Engine | undefined;
+
+export async function openEngine(onCpu: boolean): Promise<Engine> {
+	cpu ??= openCpu();
+	if (onCpu) return cpu;
 	try {
-		// to try the CPU: ?cpu
-		if (new URLSearchParams(location.search).has('cpu')) throw new Error('?cpu is in the address.');
-		return await openGpu();
+		if (!gpu || gpu.lost()) gpu = await openGpu();
+		return gpu;
 	} catch (err) {
-		return { ...openCpu(), why: (err as Error).message };
+		return { ...cpu, why: (err as Error).message };
 	}
 }

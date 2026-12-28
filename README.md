@@ -70,7 +70,7 @@ So 8 zeros take 47 seconds on average with CREATE2, and each one more takes 16 t
 - WGSL has no 64-bit integers, so keccak's lanes are bit-interleaved: a 64-bit rotation is two 32-bit ones. That's 1.4x faster than pairs of 32-bit halves.
 - What's the same for every salt (most of the first round) is worked out once, and only the part of the last round that the pattern reads is.
 - Rounds are in a loop: unrolled, the shader is 1.5x slower.
-- Without WebGPU, a worker per core runs [@adraffy/keccak256](https://github.com/adraffy/keccak256) (to try that: `?cpu`).
+- Without WebGPU, a worker per core runs [@adraffy/keccak256](https://github.com/adraffy/keccak256). Click "GPU" at the top for that too: with many cores and a weak GPU it can be faster.
 
 Every salt the GPU finds is hashed again with @adraffy/keccak256, which is formally verified, before you see it.
 

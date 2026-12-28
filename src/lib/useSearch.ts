@@ -4,8 +4,8 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { type Engine, openEngine } from './engine';
 import { Search, type SearchOptions } from './search';
 
-/** `mode`: what the speed depends on, which can change while it's running */
-export function useSearch(mode: string, onSpeed: (speed: number) => void) {
+/** `onCpu`: not on the GPU; `mode`: what the speed depends on, which can change while it's running */
+export function useSearch(onCpu: boolean, mode: string, onSpeed: (speed: number) => void) {
 	const [engine, setEngine] = useState<Engine>();
 	const [current, setCurrent] = useState<{ key: string; search: Search }>();
 	const [error, setError] = useState<string>();
@@ -16,11 +16,11 @@ export function useSearch(mode: string, onSpeed: (speed: number) => void) {
 
 	useEffect(() => {
 		let gone = false;
-		void openEngine().then((e) => !gone && setEngine(e));
+		void openEngine(onCpu).then((e) => !gone && setEngine(e));
 		return () => {
 			gone = true;
 		};
-	}, []);
+	}, [onCpu]);
 
 	// how it's going, a few times a second; the speed is over the last 3 seconds
 	useEffect(() => {
@@ -53,7 +53,7 @@ export function useSearch(mode: string, onSpeed: (speed: number) => void) {
 			samples.current = [[performance.now(), search.tries]];
 			try {
 				let e = engine;
-				if (!e || e.lost()) setEngine((e = await openEngine()));
+				if (!e || e.lost()) setEngine((e = await openEngine(onCpu)));
 				const run = search.run(e);
 				tick();
 				await run;
@@ -66,7 +66,7 @@ export function useSearch(mode: string, onSpeed: (speed: number) => void) {
 			if (seconds > 1) onSpeed((search.tries - tries) / seconds);
 			tick();
 		},
-		[current, engine, onSpeed],
+		[current, engine, onCpu, onSpeed],
 	);
 
 	const pause = () => {
