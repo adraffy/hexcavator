@@ -4,12 +4,15 @@ import { expect, test } from 'bun:test';
 import { keccak256 } from '@adraffy/keccak256';
 import { addressOf, checksum, create2, CREATEX, createMessage, messageOf, proxyMessage, type Target, toBytes, toHex } from '../src/lib/create2';
 import { type KeccakExports, miner } from '../src/lib/cpu';
+import { type Constant, digitsOf, MATH, mostOf, PHYSICS, written } from '../src/lib/constants';
 import { CREATE3, FACTORIES } from '../src/lib/contract';
 import { exported } from '../src/lib/exported';
 import { formatShort, formatTook } from '../src/lib/format';
+import { lettersOf, spellings, waysOf, WORDS } from '../src/lib/hexspeak';
 import { tokensOf } from '../src/lib/highlight';
 import { ACTIONS, FLAGS, flagsText, has, readFlags, toggle, withNeeded } from '../src/lib/hooks';
 import { linkOf, readLink } from '../src/lib/link';
+import { costOf, patternOf } from '../src/lib/make';
 import { paramsOf } from '../src/lib/gpu';
 import { caseOf, chanceOf, clashOf, describe, expected, found, gasSaved, isMatch, lengths, matched, MOST, oddsOf, parsePattern, patternText, planOf, scoreOf, short, sketch, suggested, testOf, type Typed, type Want, withCase } from '../src/lib/patterns';
 import { Search } from '../src/lib/search';
@@ -693,6 +696,120 @@ test('gas saved: 12 for each zero byte, wherever it is', () => {
 		['0111011101110111111111111111111111111111', 0],
 	] as const)
 		expect(gasSaved(address)).toBe(gas);
+});
+
+test('hexspeak: every spelling of a word, and none if a letter has no digit', () => {
+	const of = (word: string) => spellings(lettersOf(word));
+	expect(of('leet')).toEqual(['1ee7', '1e37', '13e7', '1337']);
+	expect(of('Bad Goose')[0]).toBe('bad6005e');
+	expect([of('1337'), of('uniswap'), waysOf(lettersOf('uniswap'))]).toEqual([['1337'], [], 0]);
+	for (const words of WORDS)
+		for (const word of words) {
+			const all = of(word);
+			expect([word, all.length, new Set(all).size, words[0].length]).toEqual([word, waysOf(lettersOf(word)), all.length, word.length]);
+			expect(all.every((x) => /^[\da-f]+$/.test(x))).toBe(true);
+		}
+	// (as patterns: any of them is as many times as likely)
+	expect((['start', 'end', 'anywhere'] as const).map((x) => patternOf(['1ee7', '1337'], x))).toEqual(['1ee7*, 1337*', '*1ee7, *1337', '*1ee7*, *1337*']);
+	const s = { speeds: { create2: 65536 }, call: 'create2', cpu: false } as unknown as Settings;
+	expect(costOf('1ee7*', s)).toEqual({ salts: 65536, seconds: 1 });
+	expect(costOf(patternOf(of('leet'), 'start'), s)?.seconds).toBeCloseTo(0.25);
+	// (a hook's flags are the last 14 bits: 1ee7 has others)
+	expect([costOf('*1ee7', { ...s, hook: true, flags: 0x1ee7 & FLAGS })?.salts, costOf('*1ee7', { ...s, hook: true, flags: 0 })?.salts]).toEqual([65536, Infinity]);
+});
+
+test('the digits of constants, worked out', () => {
+	const ONE = 10n ** 70n;
+	const times = (a: bigint, b: bigint) => (a * b) / ONE;
+	/** where a rising function is 0, between 0 and 4 */
+	const zero = (f: (x: bigint) => bigint) => {
+		let [low, high] = [0n, 4n * ONE];
+		while (high - low > 1n) {
+			const x = (low + high) >> 1n;
+			if (f(x) < 0n) low = x;
+			else high = x;
+		}
+		return low;
+	};
+	const root = (n: bigint) => zero((x) => times(x, x) - n * ONE);
+	/** a sum until its parts are nothing */
+	const sum = (part: (i: bigint) => bigint, from = 0n) => {
+		let all = 0n;
+		for (let i = from, x = part(i); x; x = part(++i)) all += x;
+		return all;
+	};
+	const sign = (i: bigint) => (i % 2n ? -1n : 1n);
+	const arctan = (n: bigint) => sum((i) => (sign(i) * ONE) / ((2n * i + 1n) * n ** (2n * i + 1n)));
+	const exp = (x: bigint) => {
+		let part = ONE;
+		return ONE + sum((i) => (part = times(part, x) / i), 1n);
+	};
+	/** of a / b, close to 1 */
+	const ln = (a: bigint, b: bigint) => {
+		const x = ((a - b) * ONE) / (a + b);
+		let power = x;
+		return 2n * sum((i) => (i ? (power = times(power, times(x, x))) : power) / (2n * i + 1n));
+	};
+	/** 2i over i */
+	const middle = (i: bigint) => {
+		let c = 1n;
+		for (let k = 1n; k <= i; k++) c = (c * (i + k)) / k;
+		return c;
+	};
+	const pi = 4n * (4n * arctan(5n) - arctan(239n));
+	const [ln2, ln5] = [ln(2n, 1n), ln(5n, 1n)];
+	// (Brent and McMillan's, with 64)
+	const gamma = () => {
+		let [a, b] = [-6n * ln2, ONE];
+		let [u, v] = [a, b];
+		for (let k = 1n; b; k++) {
+			b = (b * 4096n) / (k * k);
+			a = ((a * 4096n) / k + b) / k;
+			u += a;
+			v += b;
+		}
+		return (u * ONE) / v;
+	};
+	const values: Record<string, bigint> = {
+		π: pi,
+		τ: 2n * pi,
+		e: exp(ONE),
+		φ: (ONE + root(5n)) / 2n,
+		'√2': root(2n),
+		'√3': root(3n),
+		'√5': root(5n),
+		'ln 2': ln2,
+		'ln 10': ln2 + ln5,
+		γ: gamma(),
+		'ζ(3)': (5n * sum((i) => (-sign(i) * ONE) / (i ** 3n * middle(i)), 1n)) / 2n,
+		G: (times(pi, ln(2n * ONE + root(3n), ONE)) + 3n * sum((i) => ONE / ((2n * i + 1n) ** 2n * middle(i)))) / 8n,
+		ρ: zero((x) => times(times(x, x), x) - x - ONE),
+		Ω: zero((x) => times(x, exp(x)) - ONE),
+		'e^π': exp(pi),
+	};
+	const known = MATH.filter((x) => !(x.symbol in values)).map((x) => x.symbol);
+	expect(known).toEqual(['δ', 'α', 'K_0', 'A', 'λ']);
+	for (const x of MATH) {
+		expect(x.value).toMatch(/^\d{1,2}\.\d{50}$/);
+		if (!(x.symbol in values)) continue;
+		for (const n of [3, 6, 16, 40])
+			for (const base of [10n, 16n]) {
+				const whole = values[x.symbol] / ONE;
+				const after = n - (whole ? whole.toString(Number(base)).length : 0);
+				const digits = ((values[x.symbol] * base ** BigInt(after)) / ONE).toString(Number(base)).padStart(n, '0');
+				expect([x.symbol, digitsOf(x, n, base === 16n)]).toEqual([x.symbol, digits]);
+			}
+	}
+	const at = (list: Constant[], symbol: string) => list.find((x) => x.symbol === symbol)!;
+	// (the ones that Blowfish, RC5, a hash with the golden ratio and SHA-256 have)
+	expect(['π', 'e', 'φ', '√2', '√3', 'e^π', 'ln 2'].map((x) => written(at(MATH, x), 9, true))).toEqual(['3.243f6a88', '2.b7e15162', '1.9e3779b9', '1.6a09e667', '1.bb67ae85', '17.24046eb', '0.b17217f7d']);
+	// what there is of others, with the point where it is
+	expect(PHYSICS.map((x) => mostOf(x))).toEqual([9, 9, 10, 7, 9, 6, 12, 10, 6, 11]);
+	expect(['c', 'h', '1/α'].map((x) => [3, 6, 40].map((n) => written(at(PHYSICS, x), n, false)))).toEqual([
+		['299', '299792', '299792458'],
+		['6.62', '6.62607', '6.62607015'],
+		['137', '137.035', '137.035999177'],
+	]);
 });
 
 test('what a match took: without the pauses', async () => {

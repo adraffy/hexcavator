@@ -10,6 +10,7 @@ Guidance for coding agents working on this repo.
 |---|---|
 | `src/lib/patterns.ts` | what can be searched for (`Want`): its odds, score, text, and test for the GPU (`planOf`) and the CPU (`testOf`) |
 | `src/lib/hooks.ts` | the flags of a Uniswap v4 hook, and which of them need another |
+| `src/lib/hexspeak.ts`, `constants.ts`, `make.ts` | words with only hex digits, the digits of constants (from OEIS and NIST, not from memory: the tests work most of them out again), and patterns made from either |
 | `src/lib/create2.ts` | what's hashed for a salt (`Target`, `messageOf`, `addressOf`), for CREATE2 and CREATE3 |
 | `src/lib/shader.ts` | writes the WGSL: keccak-f as straight-line code, for the address words that a plan reads |
 | `src/lib/engine.ts`, `gpu.ts`, `cpu.ts`, `cpu.worker.ts` | what runs batches of salts: the GPU, or a worker per core (without one, or if that's picked: `onCpu` in `useSaved.ts`). A paused search can go on with the other |
@@ -23,7 +24,7 @@ Guidance for coding agents working on this repo.
 | `src/lib/title.ts`, `useAwake.ts` | how it's going in the tab's title, and no sleep while it digs |
 | `src/lib/format.ts` | numbers, speeds, times and chances as text |
 | `src/lib/miner.ts` | draws the miner, frame by frame, on a small canvas |
-| `src/components/` | `Dig` (the search), `Pattern`, `Hook` (its box in `Pattern`), `Contract`, `Salts` (what was found, and the code to use it), `Digits` (an address, with what matters pointed out), `Miner` (the pixels beside the title, who digs while a search does, and one block on load and at a click) |
+| `src/components/` | `Dig` (the search), `Pattern`, `Hook` (its box in `Pattern`), `Maker` (a dialog that makes a pattern: `Hexspeak` and `Constants`), `Contract`, `Salts` (what was found, and the code to use it), `Digits` (an address, with what matters pointed out), `Miner` (the pixels beside the title, who digs while a search does, and one block on load and at a click) |
 | `test/engine.test.ts` | the shader, run as JavaScript, and the CPU's miner, against `reference.ts` and brute force |
 | `test/speed.html` | the engines without the page, in `bun run dev` |
 | `test/miner-gif.ts` | makes `docs/miner.gif` for the README, with `miner.ts`: `bun test/miner-gif.ts` after changing how he looks |
@@ -46,6 +47,6 @@ Guidance for coding agents working on this repo.
 - **Measure before changing the shader** (`test/speed.html`), with nothing else on the GPU. Speeds in the README are measured. They drift by 5-10% as the GPU warms up, so compare two shaders in short turns, one right after the other.
 - **Firefox hears of finished batches late** (every 100 ms, until its bug 1870699's fix is out): with two in the queue that looked like work, and an M4 Max did 12 MH/s instead of 350. So there are four there, and `gpu.ts` submits nothing every 4 ms. Only there: four make the page less smooth (45 frames a second instead of 58 on an A18 Pro), so measure that too, in a tab that's in front, not only the speed. Batches are sized by how long they take to come back, so think of that when changing `slots` or `ms`.
 - **Tried, and not faster** (Apple A18 Pro): other workgroup sizes and salts per invocation; more or longer batches in the queue; the round constants in pairs; 2 rounds per turn of the loop (-5%); working out what depends on the nonce's high half once per invocation (-3%); round 2 apart from the loop, to work out some of it before (-4%).
-- `src/lib/{theme,clipboard}.ts` and `src/components/{Row,tones,CopyButton,ThemeToggle,Choice}` come from the ens-resolver and ensprite repos, as does the look. Every color needs light and dark.
+- `src/lib/{theme,clipboard}.ts` and `src/components/{Row,tones,CopyButton,ThemeToggle,Choice,ui/dialog}` come from the ens-resolver and ensprite repos, as does the look. Every color needs light and dark.
 - `bun run deploy` builds and rsyncs `dist/` to what's in `deploy.local`, which isn't in git (`user@host:/path/`). **Ask before deploying.**
 - Small, descriptive commits. Only commit, push or deploy when asked.

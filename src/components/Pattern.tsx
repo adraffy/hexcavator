@@ -2,7 +2,9 @@
 
 import { RegexIcon } from 'lucide-react';
 import { Choice, Option, Slider } from '@/components/Choice';
+import { Constants } from '@/components/Constants';
 import { Problem } from '@/components/Field';
+import { Hexspeak } from '@/components/Hexspeak';
 import { Hook } from '@/components/Hook';
 import { Panel } from '@/components/Row';
 import { Input } from '@/components/ui/input';
@@ -44,6 +46,11 @@ export function Pattern({
 		const parsed = parsePattern(text);
 		if ('want' in parsed) set({ kind: rowOf(parsed.want), wants: { ...s.wants, [rowOf(parsed.want)]: parsed.want } });
 	};
+	/** one that's made, not typed */
+	const use = (text: string) => {
+		type(text);
+		onType(undefined);
+	};
 	const want = s.wants[s.kind];
 	const cased = caseOf(want);
 	const usual = (w: Want) => suggested({ ...w, hook: s.hook ? s.flags : undefined });
@@ -69,6 +76,10 @@ export function Pattern({
 						onChange={(e) => type(e.target.value)}
 						onBlur={() => problem === undefined && onType(undefined)}
 					/>
+					<div className="flex flex-wrap gap-1.5">
+						<Hexspeak settings={s} typed={typed ?? patternText(want)} onUse={use} />
+						<Constants settings={s} onUse={use} />
+					</div>
 					<p className="text-xs leading-5 text-muted-foreground">
 						Hex digits, <Chip>#</Chip> for 0-9, <Chip>@</Chip> for a-f, <Chip>?</Chip> for any, and <Chip>g-z</Chip> for any digit too, but the same letter is the same digit each time.{' '}
 						<Chip>*</Chip> is the rest: <Chip>dead*</Chip> at the start, <Chip>*beef</Chip> at the end, <Chip>*c0ffee*</Chip> anywhere. <Chip>{'■{n}'}</Chip> is n of <Chip>■</Chip>, like{' '}

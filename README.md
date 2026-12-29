@@ -26,6 +26,8 @@ It tries salts until the address has the pattern you want. Nothing leaves the br
 | `dead*, beef*, *c0ffee*` | any of these, up to 16: the chances add up |
 | zero bytes | the most `00` bytes, wherever they are: they make calls with the address in them cheaper |
 
+Two buttons make one for you. Hexspeak writes a word with hex digits: `leet` is `1ee7`, `1337` or any of its spellings at once. Constants has the digits of π, e and 28 others, in decimal or hex.
+
 Any of these can also be the address of a [Uniswap v4 hook](https://developers.uniswap.org/docs/protocols/v4/concepts/hooks). What a hook does is in the last 14 bits of its address: pick its flags, and the rest can still have your pattern. That makes it 16,384 times rarer, so ask for 3 or 4 digits less.
 
 A length is the least: 8 zeros is 8 or more. After a match it looks for a longer one until you pause, or stops after as many as you say, or when the time you give it is up, with the longest it found by then. What was found stays in the browser, and can be exported as JSON.

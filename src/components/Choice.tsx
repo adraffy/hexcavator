@@ -52,7 +52,7 @@ export function Choice<T extends string | number>({
 /** a setting, beside its label (lined up with the sliders) */
 export function Option({ label, children }: { label: string; children: ReactNode }) {
 	return (
-		<div className="grid grid-cols-[5.5rem_1fr] items-center gap-2 text-sm">
+		<div className="grid grid-cols-[4.5rem_1fr] items-center gap-2 text-sm min-[22rem]:grid-cols-[5.5rem_1fr]">
 			<span className="text-muted-foreground">{label}</span>
 			<div className="flex flex-wrap items-center gap-2">{children}</div>
 		</div>
@@ -115,7 +115,7 @@ export function Slider({
 	onChange: (v: number) => void;
 }) {
 	return (
-		<label className="grid grid-cols-[5.5rem_1fr_2.75rem] items-center gap-2 text-sm">
+		<label className="grid grid-cols-[4.5rem_1fr_2.75rem] items-center gap-2 text-sm min-[22rem]:grid-cols-[5.5rem_1fr_2.75rem]">
 			<span className="text-muted-foreground">{label}</span>
 			<span className="relative flex">
 				<input
