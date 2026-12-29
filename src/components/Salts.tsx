@@ -1,7 +1,7 @@
 // The salts that were found; the open one with everything to use it.
 
 import { ChevronRightIcon, DownloadIcon, GemIcon, Trash2Icon } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Choice } from '@/components/Choice';
 import { Code } from '@/components/Code';
 import { CopyButton } from '@/components/CopyButton';
@@ -20,24 +20,43 @@ import { cn } from '@/lib/utils';
 /** when the page was opened: what's found after that is pointed out once, as it comes in */
 const OPENED = Date.now();
 
-function Value({ label, value, aside }: { label: string; value: string; aside?: string }) {
+function Value({ label, value, shown = value, aside }: { label: string; value: string; shown?: ReactNode; aside?: string }) {
 	return (
 		<div className="grid min-w-0 gap-0.5">
 			<span className="flex justify-between gap-3 text-xs text-muted-foreground">
 				{label} {aside && <span className="text-right">{aside}</span>}
 			</span>
 			<span className="flex min-w-0 items-start gap-1">
-				<code className="min-w-0 text-xs break-all sm:text-sm">{value}</code>
+				<code className="min-w-0 text-xs break-all sm:text-sm">{shown}</code>
 				<CopyButton bare value={value} label={label.toLowerCase()} />
 			</span>
 		</div>
 	);
 }
 
+/** the gas that's saved, and the bytes that do */
+const SAVES = 'text-emerald-700 dark:text-emerald-400';
+
 /** 4 zero bytes: 48 gas less in calldata */
 function gasText(address: string) {
 	const n = zeroBytes(address);
-	return n ? `${n} zero ${n === 1 ? 'byte' : 'bytes'}: ${gasSaved(address)} gas less in calldata` : 'No zero bytes';
+	return `${n} zero ${n === 1 ? 'byte' : 'bytes'}: ${gasSaved(address)} gas less in calldata`;
+}
+
+/** an address with its 00 bytes pointed out */
+function ZeroBytes({ address }: { address: string }) {
+	// (byte by byte from the start, so that a 0 of one and a 0 of the next aren't one)
+	const runs = checksum(address).match(/(?:00)+|(?:(?!00)..)+/g) ?? [];
+	return (
+		<>
+			0x
+			{runs.map((x, i) => (
+				<span key={i} className={x.startsWith('00') ? cn('font-bold', SAVES) : undefined}>
+					{x}
+				</span>
+			))}
+		</>
+	);
 }
 
 function Details({ x }: { x: Found }) {
@@ -50,7 +69,7 @@ function Details({ x }: { x: Found }) {
 		<div className="grid min-w-0 gap-3 border-t px-3 py-3">
 			<Value label="Salt" value={`0x${x.salt}`} aside={x.took && formatTook(x.took)} />
 			<div className="grid gap-x-4 gap-y-2 md:grid-cols-2">
-				<Value label="Address" value={`0x${checksum(x.address)}`} aside={gasText(x.address)} />
+				<Value label="Address" value={`0x${checksum(x.address)}`} shown={<ZeroBytes address={x.address} />} />
 				<Value label={`${x.create3 ? 'Factory' : 'Deployer'}${factory ? ` (${factory.name})` : ''}`} value={`0x${checksum(x.deployer)}`} />
 			</div>
 			{x.hash && <Value label="Init code hash" value={`0x${x.hash}`} />}
@@ -123,7 +142,7 @@ export function Salts({
 										{/* (when it's narrow: beside the address, and what's below it) */}
 										<span className="row-span-2 grid justify-items-end text-[0.625rem] text-muted-foreground min-[22rem]:text-xs md:flex md:items-center md:gap-3 min-[54rem]:order-last min-[54rem]:col-start-3 min-[54rem]:row-span-1">
 											{gasSaved(x.address) > 0 && (
-												<span className="whitespace-nowrap text-emerald-700 dark:text-emerald-400" title={gasText(x.address)}>
+												<span className={cn('whitespace-nowrap', SAVES)} title={gasText(x.address)}>
 													−{gasSaved(x.address)} gas
 												</span>
 											)}
