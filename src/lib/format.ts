@@ -38,3 +38,6 @@ export function formatTime(seconds: number): string {
 	const text = n >= 10 ? formatCount(Math.round(n)) : String(Number(n.toFixed(1)));
 	return `${text} ${unit}${text === '1' ? '' : 's'}`;
 }
+
+/** 45 sec • 1.6 billion salts */
+export const formatTook = ({ ms, tries }: { ms: number; tries: number }) => `${formatTime(ms / 1000).replace(/(?<=\d (sec|min))\w+/, '')} • ${formatCount(tries)} salts`;

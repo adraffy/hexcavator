@@ -6,12 +6,12 @@ import { addressOf, checksum, create2, CREATEX, createMessage, messageOf, proxyM
 import { type KeccakExports, miner } from '../src/lib/cpu';
 import { CREATE3, FACTORIES } from '../src/lib/contract';
 import { exported } from '../src/lib/exported';
-import { formatShort } from '../src/lib/format';
+import { formatShort, formatTook } from '../src/lib/format';
 import { tokensOf } from '../src/lib/highlight';
 import { ACTIONS, FLAGS, flagsText, has, readFlags, toggle, withNeeded } from '../src/lib/hooks';
 import { linkOf, readLink } from '../src/lib/link';
 import { paramsOf } from '../src/lib/gpu';
-import { caseOf, chanceOf, clashOf, describe, expected, found, isMatch, lengths, matched, MOST, oddsOf, parsePattern, patternText, planOf, scoreOf, short, sketch, suggested, testOf, type Typed, type Want, withCase } from '../src/lib/patterns';
+import { caseOf, chanceOf, clashOf, describe, expected, found, gasSaved, isMatch, lengths, matched, MOST, oddsOf, parsePattern, patternText, planOf, scoreOf, short, sketch, suggested, testOf, type Typed, type Want, withCase } from '../src/lib/patterns';
 import { Search } from '../src/lib/search';
 import { snippets } from '../src/lib/snippets';
 import { titleOf } from '../src/lib/title';
@@ -683,7 +683,21 @@ test('colored code is still the same code', () => {
 	expect(tokensOf('')).toEqual([]);
 });
 
+test('gas saved: 12 for each zero byte, wherever it is', () => {
+	// (the difference in gas used that anvil has for a call with each of these, to the first one)
+	for (const [address, gas] of [
+		['1111111111111111111111111111111111111111', 0],
+		['0000000011111111111111111111111111111111', 48],
+		['1100110011110011111111110011111111111111', 48],
+		['0000000111111111111111111111111111111111', 36],
+		['0111011101110111111111111111111111111111', 0],
+	] as const)
+		expect(gasSaved(address)).toBe(gas);
+});
+
 test('what a match took: without the pauses', async () => {
+	const text = (seconds: number) => formatTook({ ms: seconds * 1000, tries: 9.47e9 });
+	expect([0.4, 1, 26, 300, 11160].map(text)).toEqual(['under a second', '1 sec', '26 sec', '5 min', '3.1 hours'].map((x) => `${x} • 9.47 billion salts`));
 	let give = false;
 	const slot = async (batch: Parameters<typeof cpu>[0]) => {
 		await new Promise((f) => setTimeout(f, 5));

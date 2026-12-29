@@ -11,8 +11,8 @@ import { Button } from '@/components/ui/button';
 import { factoryOf } from '@/lib/contract';
 import { checksum } from '@/lib/create2';
 import { download } from '@/lib/exported';
-import { formatCount, formatTime } from '@/lib/format';
-import { describe, matched } from '@/lib/patterns';
+import { formatTook } from '@/lib/format';
+import { describe, gasSaved, matched, zeroBytes } from '@/lib/patterns';
 import { snippets } from '@/lib/snippets';
 import type { Found } from '@/lib/useSaved';
 import { cn } from '@/lib/utils';
@@ -34,6 +34,12 @@ function Value({ label, value, aside }: { label: string; value: string; aside?: 
 	);
 }
 
+/** 4 zero bytes: 48 gas less in calldata */
+function gasText(address: string) {
+	const n = zeroBytes(address);
+	return n ? `${n} zero ${n === 1 ? 'byte' : 'bytes'}: ${gasSaved(address)} gas less in calldata` : 'No zero bytes';
+}
+
 function Details({ x }: { x: Found }) {
 	const factory = factoryOf(x);
 	const sender = x.create3?.sender;
@@ -42,9 +48,9 @@ function Details({ x }: { x: Found }) {
 	const { code } = list.find((c) => c.name === name) ?? list[0] ?? {};
 	return (
 		<div className="grid min-w-0 gap-3 border-t px-3 py-3">
-			<Value label="Salt" value={`0x${x.salt}`} aside={x.took && `Took ${formatTime(x.took.ms / 1000)}, ${formatCount(x.took.tries)} salts`} />
+			<Value label="Salt" value={`0x${x.salt}`} aside={x.took && formatTook(x.took)} />
 			<div className="grid gap-x-4 gap-y-2 md:grid-cols-2">
-				<Value label="Address" value={`0x${checksum(x.address)}`} />
+				<Value label="Address" value={`0x${checksum(x.address)}`} aside={gasText(x.address)} />
 				<Value label={`${x.create3 ? 'Factory' : 'Deployer'}${factory ? ` (${factory.name})` : ''}`} value={`0x${checksum(x.deployer)}`} />
 			</div>
 			{x.hash && <Value label="Init code hash" value={`0x${x.hash}`} />}
@@ -112,11 +118,18 @@ export function Salts({
 							<div className="flex min-w-0 items-center gap-1 pr-1.5">
 								<button type="button" title={describe(x.want)} aria-expanded={isOpen} onClick={() => onOpen(isOpen ? undefined : x)} className="flex min-w-0 flex-1 items-center gap-1 rounded-lg py-2 pr-1 pl-1.5 text-left sm:gap-1.5 sm:pr-3 sm:pl-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
 									<ChevronRightIcon className={cn('size-4 shrink-0 text-muted-foreground transition-transform', isOpen && 'rotate-90')} />
-									<span className="grid min-w-0 flex-1 grid-cols-[1fr_auto] items-center gap-x-2 md:grid-cols-[auto_1fr_auto] md:gap-x-3">
+									<span className="grid min-w-0 flex-1 grid-cols-[1fr_auto] items-center gap-x-2 md:gap-x-3 min-[54rem]:grid-cols-[auto_1fr_auto]">
 										<Digits text={x.address} strong={matched(x.want, x.address)} className="text-[0.6875rem] min-[23rem]:text-xs min-[25rem]:text-sm" />
 										{/* (when it's narrow: beside the address, and what's below it) */}
-										<code className="row-span-2 text-[0.625rem] text-muted-foreground min-[22rem]:text-xs md:order-last md:col-start-3 md:row-span-1">{x.create3 ? 'CREATE3' : 'CREATE2'}</code>
-										{x.hash && x.hash !== hash && <span className="text-xs text-muted-foreground md:text-right">another contract</span>}
+										<span className="row-span-2 grid justify-items-end text-[0.625rem] text-muted-foreground min-[22rem]:text-xs md:flex md:items-center md:gap-3 min-[54rem]:order-last min-[54rem]:col-start-3 min-[54rem]:row-span-1">
+											{gasSaved(x.address) > 0 && (
+												<span className="whitespace-nowrap text-emerald-700 dark:text-emerald-400" title={gasText(x.address)}>
+													−{gasSaved(x.address)} gas
+												</span>
+											)}
+											<code>{x.create3 ? 'CREATE3' : 'CREATE2'}</code>
+										</span>
+										{x.hash && x.hash !== hash && <span className="text-xs text-muted-foreground min-[54rem]:text-right">another contract</span>}
 									</span>
 								</button>
 								<CopyButton value={`0x${x.salt}`} label="Salt" tooltip={`0x${x.salt}`}>

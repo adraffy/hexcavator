@@ -52,6 +52,11 @@ const range = (from: number, to: number) => Array.from({ length: Math.max(0, to 
 const reverse = (s: string) => [...s].reverse().join('');
 const pairs = (s: string) => s.match(/../g) ?? [];
 
+/** 00 bytes, wherever they are */
+export const zeroBytes = (address: string) => pairs(address).filter((x) => x === '00').length;
+/** what they save where the address is in a transaction's data: each is 4 gas there, any other byte is 16 */
+export const gasSaved = (address: string) => 12 * zeroBytes(address);
+
 /** the pattern alone */
 const plain = <T extends Want>(w: T): T => ({ ...w, hook: undefined });
 /** where a hook's flags are: the last 3 digits, and 2 bits of the one before */
@@ -151,7 +156,7 @@ export function scoreOf(w: Want, address: string): number {
 			return n < 0 ? 20 : n;
 		}
 		case 'bytes':
-			return pairs(address).filter((x) => x === '00').length;
+			return zeroBytes(address);
 		case 'exact':
 			return Number(templates(w).some((t) => fits(t, address, w.matchCase)));
 		case 'any':
