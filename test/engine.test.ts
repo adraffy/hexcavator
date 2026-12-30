@@ -4,7 +4,8 @@ import { expect, test } from 'bun:test';
 import { keccak256 } from '@adraffy/keccak256';
 import { addressOf, checksum, create2, CREATEX, createMessage, messageOf, proxyMessage, type Target, toBytes, toHex } from '../src/lib/create2';
 import { type KeccakExports, miner } from '../src/lib/cpu';
-import { type Constant, digitsOf, MATH, mostOf, PHYSICS, written } from '../src/lib/constants';
+import { readColor } from '../src/lib/color';
+import { type Constant, digitsOf, MATH, mostOf, PHYSICS, SEQUENCES, written } from '../src/lib/constants';
 import { CREATE3, FACTORIES } from '../src/lib/contract';
 import { exported } from '../src/lib/exported';
 import { formatShort, formatTook } from '../src/lib/format';
@@ -17,6 +18,7 @@ import { paramsOf } from '../src/lib/gpu';
 import { caseOf, chanceOf, clashOf, describe, expected, found, gasSaved, isMatch, lengths, matched, MOST, oddsOf, parsePattern, patternText, planOf, scoreOf, short, sketch, suggested, testOf, type Typed, type Want, withCase } from '../src/lib/patterns';
 import { Search } from '../src/lib/search';
 import { snippets } from '../src/lib/snippets';
+import { bytesOf, TEXTS } from '../src/lib/text';
 import { titleOf } from '../src/lib/title';
 import { rowOf, type Settings, stopOf, wantOf } from '../src/lib/useSaved';
 import { HELPERS, interleave, keccakSource, NONCE, type Plan, roundConstants, testParams, wordSource } from '../src/lib/shader';
@@ -810,6 +812,26 @@ test('the digits of constants, worked out', () => {
 		['6.62', '6.62607', '6.62607015'],
 		['137', '137.035', '137.035999177'],
 	]);
+});
+
+test('sequences, text and colors, as digits', () => {
+	const shown = (hex: boolean) => SEQUENCES.map((x) => [digitsOf(x, 8, hex), written(x, 16, hex)]);
+	expect(shown(false)).toEqual([
+		['12345678', '1 2 3 4 5 6 7 8 9 10 11 12 1'],
+		['23571113', '2 3 5 7 11 13 17 19 23 29'],
+		['11235813', '1 1 2 3 5 8 13 21 34 55 89'],
+		['12481632', '1 2 4 8 16 32 64 128 256'],
+		['14916253', '1 4 9 16 25 36 49 64 81 1'],
+	]);
+	expect(shown(true).slice(0, 2)).toEqual([
+		['12345678', '1 2 3 4 5 6 7 8 9 a b c d e f 1'],
+		['2357bd11', '2 3 5 7 b d 11 13 17 1d 1f'],
+	]);
+	const digits = (text: string) => bytesOf(text).map(([, x]) => x);
+	expect(['ENS', 'é 🦄', '❤️', '👩‍🚀', ''].map(digits)).toEqual([['45', '4e', '53'], ['c3a9', '20', 'f09fa684'], ['e29da4'], ['f09f91a9e2808df09f9a80'], []]);
+	// (each row is of one length)
+	expect(TEXTS.map((row) => [...new Set(row.map((x) => digits(x).join('').length))])).toEqual([[4], [6], [8], [10]]);
+	expect(['#3889ff', ' 38F ', 'FF6347', '#12345', '#12', ''].map(readColor)).toEqual(['3889ff', '3388ff', 'ff6347', undefined, undefined, undefined]);
 });
 
 test('what a match took: without the pauses', async () => {

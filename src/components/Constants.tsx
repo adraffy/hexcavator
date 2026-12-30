@@ -1,10 +1,10 @@
-// The digits of a constant, as the pattern.
+// The digits of a constant or a sequence, as the pattern.
 
 import { PiIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Choice, Option, Slider } from '@/components/Choice';
 import { Maker, Where } from '@/components/Maker';
-import { type Constant, digitsOf, MATH, mostOf, PHYSICS, written } from '@/lib/constants';
+import { type Constant, digitsOf, MATH, mostOf, PHYSICS, SEQUENCES, written } from '@/lib/constants';
 import { patternOf, type Place } from '@/lib/make';
 import type { Settings } from '@/lib/useSaved';
 import { cn } from '@/lib/utils';
@@ -62,14 +62,15 @@ export function Constants({ settings, onUse }: { settings: Settings; onUse: (pat
 		</div>
 	);
 	return (
-		<Maker name="Constants" icon={<PiIcon />} about="An address with the first digits of a constant, without the point." pattern={patternOf([digitsOf(constant, n, hex)], place)} settings={settings} onUse={onUse}>
+		<Maker name="Constants" icon={<PiIcon />} about="An address with the first digits of a constant or a sequence." pattern={patternOf([digitsOf(constant, n, hex)], place)} settings={settings} onUse={onUse}>
 			{group('Math', MATH)}
 			{group('Physics', PHYSICS)}
+			{group('Sequences', SEQUENCES)}
 			<div className="grid gap-0.5 border-t pt-3.5 -mx-4 px-4">
 				<span className="text-xs text-muted-foreground">{constant.name}</span>
 				<code className="text-sm text-muted-foreground">
 					<span className="font-bold text-amber-700 dark:text-amber-400">{used}</span>
-					{written(constant, physics ? most : 24, hex).slice(used.length)}
+					{written(constant, physics ? most : constant.terms ? 18 : 24, hex).slice(used.length)}
 					{!physics && '…'}
 					{constant.power && (
 						<>

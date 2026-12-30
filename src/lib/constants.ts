@@ -1,10 +1,12 @@
-// The digits of π and others, in decimal or hex.
+// The digits of π and others, and of sequences, in decimal or hex.
 
 export type Constant = {
 	/** `_` is before what's below the line, `^` before what's above it */
 	symbol: string;
 	name: string;
 	value: string;
+	/** of a sequence, instead of the value */
+	terms?: number[];
 	/** the power of ten that goes with it */
 	power?: number;
 };
@@ -47,12 +49,32 @@ export const PHYSICS: Constant[] = [
 	{ symbol: 'm_e', name: 'The mass of an electron, in kg', value: '9.1093837139', power: -31 },
 ];
 
+const sequence = (symbol: string, name: string, next: (before: number[]) => number): Constant => {
+	const terms: number[] = [];
+	while (terms.length < 40) terms.push(next(terms));
+	return { symbol, name, value: '', terms };
+};
+
+/** numbers one after the other: in hex, each is */
+export const SEQUENCES: Constant[] = [
+	sequence('1 2 3', 'Counting', (x) => x.length + 1),
+	sequence('2 3 5', 'The prime numbers', (x) => {
+		let n = (x.at(-1) ?? 1) + 1;
+		while (x.some((p) => n % p === 0)) n++;
+		return n;
+	}),
+	sequence('1 1 2', 'The Fibonacci numbers', (x) => (x.length < 2 ? 1 : x.at(-1)! + x.at(-2)!)),
+	sequence('1 2 4', 'The powers of two', (x) => 2 ** x.length),
+	sequence('1 4 9', 'The square numbers', (x) => (x.length + 1) ** 2),
+];
+
 /** the most digits to use: more can't be found */
 const MOST = 16;
-export const mostOf = ({ value }: Constant) => Math.min(MOST, value.replace(/^0?\.|\./, '').length);
+export const mostOf = ({ value, terms }: Constant) => (terms ? MOST : Math.min(MOST, value.replace(/^0?\.|\./, '').length));
 
 /** the first `n` digits, not rounded; a 0 before the point isn't one */
-export function digitsOf({ value }: Constant, n: number, hex: boolean): string {
+export function digitsOf({ value, terms }: Constant, n: number, hex: boolean): string {
+	if (terms) return terms.map((x) => x.toString(hex ? 16 : 10)).join('').slice(0, n);
 	const [before, after = ''] = value.split('.');
 	const whole = before === '0' ? '' : hex ? BigInt(before).toString(16) : before;
 	if (!hex) return (whole + after).slice(0, n);
@@ -60,10 +82,14 @@ export function digitsOf({ value }: Constant, n: number, hex: boolean): string {
 	return (whole + (count ? ((BigInt(after) * 16n ** BigInt(count)) / 10n ** BigInt(after.length)).toString(16).padStart(count, '0') : '')).slice(0, n);
 }
 
-/** the same with the point, if they get past it */
+/** the same with the point, if they get past it, or with spaces between the numbers */
 export function written(x: Constant, n: number, hex: boolean): string {
-	const [before, after] = x.value.split('.');
 	const digits = digitsOf(x, n, hex);
+	if (x.terms) {
+		let at = 0;
+		return x.terms.map((term) => digits.slice(at, (at += term.toString(hex ? 16 : 10).length))).filter(Boolean).join(' ');
+	}
+	const [before, after] = x.value.split('.');
 	if (before === '0') return `0.${digits}`;
 	const whole = (hex ? BigInt(before).toString(16) : before).length;
 	return after && digits.length > whole ? `${digits.slice(0, whole)}.${digits.slice(whole)}` : digits;

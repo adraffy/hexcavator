@@ -10,7 +10,7 @@ Guidance for coding agents working on this repo.
 |---|---|
 | `src/lib/patterns.ts` | what can be searched for (`Want`): its odds, score, text, and test for the GPU (`planOf`) and the CPU (`testOf`) |
 | `src/lib/hooks.ts` | the flags of a Uniswap v4 hook, and which of them need another |
-| `src/lib/hexspeak.ts`, `constants.ts`, `make.ts` | words with only hex digits, the digits of constants (from OEIS and NIST, not from memory: the tests work most of them out again), and patterns made from either |
+| `src/lib/hexspeak.ts`, `text.ts`, `constants.ts`, `color.ts`, `make.ts` | words with only hex digits, text as bytes, the digits of constants (from OEIS and NIST, not from memory: the tests work most of them out again) and sequences, colors, and patterns made from any of these |
 | `src/lib/create2.ts` | what's hashed for a salt (`Target`, `messageOf`, `addressOf`), for CREATE2 and CREATE3 |
 | `src/lib/shader.ts` | writes the WGSL: keccak-f as straight-line code, for the address words that a plan reads |
 | `src/lib/engine.ts`, `gpu.ts`, `cpu.ts`, `cpu.worker.ts` | what runs batches of salts: the GPU, or a worker per core (without one, or if that's picked: `onCpu` in `useSaved.ts`). A paused search can go on with the other |
@@ -24,7 +24,7 @@ Guidance for coding agents working on this repo.
 | `src/lib/title.ts`, `useAwake.ts` | how it's going in the tab's title, and no sleep while it digs |
 | `src/lib/format.ts` | numbers, speeds, times and chances as text |
 | `src/lib/miner.ts` | draws the miner, frame by frame, on a small canvas |
-| `src/components/` | `Dig` (the search), `Pattern`, `Hook` (its box in `Pattern`), `Maker` (a dialog that makes a pattern: `Hexspeak` and `Constants`), `Contract`, `Salts` (what was found, and the code to use it), `Digits` (an address, with what matters pointed out), `Miner` (the pixels beside the title, who digs while a search does, and one block on load and at a click) |
+| `src/components/` | `Dig` (the search), `Pattern`, `Hook` (its box in `Pattern`), `Maker` (a dialog that makes a pattern: `Hexspeak`, `Text`, `Constants` and `Color`), `Contract`, `Salts` (what was found, and the code to use it), `Digits` (an address, with what matters pointed out), `Miner` (the pixels beside the title, who digs while a search does, and one block on load and at a click) |
 | `test/engine.test.ts` | the shader, run as JavaScript, and the CPU's miner, against `reference.ts` and brute force |
 | `test/speed.html` | the engines without the page, in `bun run dev` |
 | `test/miner-gif.ts` | makes `docs/miner.gif` for the README, with `miner.ts`: `bun test/miner-gif.ts` after changing how he looks |

@@ -5,22 +5,66 @@ import { Choice, Option } from '@/components/Choice';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { formatCount, formatTime } from '@/lib/format';
-import { costOf, type Place } from '@/lib/make';
+import { costOf, patternOf, type Place } from '@/lib/make';
 import type { Settings } from '@/lib/useSaved';
+import { cn } from '@/lib/utils';
 
-export const Where = ({ place, onChange }: { place: Place; onChange: (place: Place) => void }) => (
+const PLACES = [
+	['start', 'Start'],
+	['end', 'End'],
+	['anywhere', 'Anywhere'],
+] as const;
+
+/** `ends`: not anywhere */
+export const Where = ({ place, ends, onChange }: { place: Place; ends?: boolean; onChange: (place: Place) => void }) => (
 	<Option label="Where">
 		<Choice
 			label="Where"
 			value={place}
-			options={[
-				['start', 'Start'],
-				['end', 'End'],
-				['anywhere', 'Anywhere'],
-			]}
+			options={ends ? PLACES.slice(0, 2) : PLACES}
 			onChange={onChange}
 		/>
 	</Option>
+);
+
+type Suggestion = {
+	name: string;
+	/** what to show, if it's not the digits */
+	text?: string;
+	digits: string;
+	on: boolean;
+	onPick: () => void;
+};
+
+/** some to start from, a row for each length, with how long that takes */
+export const Suggestions = ({ settings, place, rows }: { settings: Settings; place: Place; rows: Suggestion[][] }) => (
+	<div className="-mx-4 grid gap-2.5 border-t px-4 pt-3.5">
+		{rows.map((list) => {
+			const [{ digits }] = list;
+			const seconds = costOf(patternOf([digits], place), settings)?.seconds;
+			return (
+				<div key={digits} className="grid grid-cols-[5.5rem_1fr] items-baseline gap-2">
+					<span className="text-xs leading-5 text-muted-foreground">
+						{digits.length} digits
+						{seconds !== undefined && seconds < Infinity && <span className="block text-[0.6875rem] leading-4">{formatTime(seconds)}</span>}
+					</span>
+					<div className="flex flex-wrap gap-1.5">
+						{list.map((x) => (
+							<button
+								key={x.name}
+								type="button"
+								title={x.name}
+								onClick={x.onPick}
+								className={cn('rounded-md border px-1.5 py-0.5 text-xs transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50', !x.text && 'font-mono', x.on ? 'border-ens-blue bg-ens-blue/10 dark:bg-ens-blue/20' : 'bg-background hover:bg-muted')}
+							>
+								{x.text ?? x.digits}
+							</button>
+						))}
+					</div>
+				</div>
+			);
+		})}
+	</div>
 );
 
 export function Maker({
@@ -55,7 +99,7 @@ export function Maker({
 			}}
 		>
 			<DialogTrigger asChild>
-				<Button variant="outline" size="xs">
+				<Button variant="outline" size="xs" className="px-1.5 max-[21rem]:px-1 sm:max-md:px-2 lg:px-2">
 					{icon} {name}
 				</Button>
 			</DialogTrigger>

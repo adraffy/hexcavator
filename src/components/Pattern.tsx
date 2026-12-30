@@ -2,11 +2,13 @@
 
 import { RegexIcon } from 'lucide-react';
 import { Choice, Option, Slider } from '@/components/Choice';
+import { Color } from '@/components/Color';
 import { Constants } from '@/components/Constants';
 import { Problem } from '@/components/Field';
 import { Hexspeak } from '@/components/Hexspeak';
 import { Hook } from '@/components/Hook';
 import { Panel } from '@/components/Row';
+import { Text } from '@/components/Text';
 import { Input } from '@/components/ui/input';
 import { caseOf, lengths, parsePattern, patternText, suggested, type Want, withCase } from '@/lib/patterns';
 import { type Kind, rowOf, type Settings } from '@/lib/useSaved';
@@ -76,9 +78,12 @@ export function Pattern({
 						onChange={(e) => type(e.target.value)}
 						onBlur={() => problem === undefined && onType(undefined)}
 					/>
-					<div className="flex flex-wrap gap-1.5">
+					{/* (all four in a line, down to 320 pixels) */}
+					<div className="flex flex-wrap gap-1 min-[22rem]:gap-1.5">
 						<Hexspeak settings={s} typed={typed ?? patternText(want)} onUse={use} />
+						<Text settings={s} onUse={use} />
 						<Constants settings={s} onUse={use} />
+						<Color settings={s} onUse={use} />
 					</div>
 					<p className="text-xs leading-5 text-muted-foreground">
 						Hex digits, <Chip>#</Chip> for 0-9, <Chip>@</Chip> for a-f, <Chip>?</Chip> for any, and <Chip>g-z</Chip> for any digit too, but the same letter is the same digit each time.{' '}

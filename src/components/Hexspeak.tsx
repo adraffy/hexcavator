@@ -3,11 +3,10 @@
 import { LanguagesIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Problem } from '@/components/Field';
-import { Maker, Where } from '@/components/Maker';
+import { Maker, Suggestions, Where } from '@/components/Maker';
 import { Input } from '@/components/ui/input';
-import { formatTime } from '@/lib/format';
 import { lettersOf, looksOf, spellings, waysOf, WORDS } from '@/lib/hexspeak';
-import { costOf, patternOf, type Place } from '@/lib/make';
+import { patternOf, type Place } from '@/lib/make';
 import { MOST } from '@/lib/patterns';
 import type { Settings } from '@/lib/useSaved';
 import { cn } from '@/lib/utils';
@@ -87,36 +86,22 @@ export function Hexspeak({ settings, typed, onUse }: { settings: Settings; /** w
 					Any of its {ways} spellings
 				</label>
 			)}
-			<div className="-mx-4 grid gap-2.5 border-t px-4 pt-3.5">
-				{WORDS.map((words) => {
-					const seconds = costOf(patternOf([spellings(lettersOf(words[0]))[0]], place), settings)?.seconds;
-					return (
-						<div key={words[0]} className="grid grid-cols-[5.5rem_1fr] items-baseline gap-2">
-							<span className="text-xs leading-5 text-muted-foreground">
-								{words[0].length} digits
-								{seconds !== undefined && seconds < Infinity && <span className="block text-[0.6875rem] leading-4">{formatTime(seconds)}</span>}
-							</span>
-							<div className="flex flex-wrap gap-1.5">
-								{words.map((x) => (
-									<button
-										key={x}
-										type="button"
-										title={x}
-										onClick={() => {
-											setWord(x);
-											setPicks([]);
-											setAny(false);
-										}}
-										className={cn('rounded-md border px-1.5 py-0.5 font-mono text-xs transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50', x === word ? 'border-ens-blue bg-ens-blue/10 dark:bg-ens-blue/20' : 'bg-background hover:bg-muted')}
-									>
-										{spellings(lettersOf(x))[0]}
-									</button>
-								))}
-							</div>
-						</div>
-					);
-				})}
-			</div>
+			<Suggestions
+				settings={settings}
+				place={place}
+				rows={WORDS.map((words) =>
+					words.map((x) => ({
+						name: x,
+						digits: spellings(lettersOf(x))[0],
+						on: x === word,
+						onPick: () => {
+							setWord(x);
+							setPicks([]);
+							setAny(false);
+						},
+					})),
+				)}
+			/>
 		</Maker>
 	);
 }
